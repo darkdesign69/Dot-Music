@@ -1,7 +1,10 @@
 # Dot Music: handoff for Claude
 
 Read this first. It lets any Claude session continue where the last one stopped.
-
+## Rule for every session
+After ANY change to the project (code, workflows, settings), update this file in the same reply:
+move finished items into "Done", fix "Not verified / next steps", and add new decisions or gotchas.
+Never end a session with this file out of date. The owner will not remind you.
 ## What this is
 Dot Music is a fork of Echo Nightly (github.com/brahmkshatriya/echo, GPLv3 + UPL: this repo must stay public).
 Android app, Kotlin, Media3. The owner (darkdesign69) maintains it by uploading zips; keep code simple and minimal
