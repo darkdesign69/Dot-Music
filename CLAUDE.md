@@ -1,0 +1,36 @@
+# Dot Music: handoff for Claude
+
+Read this first. It lets any Claude session continue where the last one stopped.
+
+## What this is
+Dot Music is a fork of Echo Nightly (github.com/brahmkshatriya/echo, GPLv3 + UPL: this repo must stay public).
+Android app, Kotlin, Media3. The owner (darkdesign69) maintains it by uploading zips; keep code simple and minimal
+(ponytail style: smallest complete change, name what was skipped).
+
+## Done (all written without a compiler, so first CI build is the real test)
+- Renamed to Dot Music, applicationId `com.darkdesign.dotmusic` (namespace stays `dev.brahmkshatriya.echo`).
+- Fixed signing key `app/dotmusic.jks` (passwords in `app/build.gradle.kts`) so updates install over old versions.
+  Public repo means public key: fine for a hobby app, swap for secrets if that ever matters.
+  versionCode = `GITHUB_RUN_NUMBER` (falls back to git commit count).
+- Built-in downloader: `extensions/builtin/download/DownloadExtension.kt`, registered in `ExtensionLoader`.
+  Plain progressive/raw audio only (no HLS/DASH/DRM), saves to the app Music folder, no ID3 tagging, no merging.
+- Download fixes: strong maps instead of WeakHashMap in `Downloader`, `APPEND_OR_REPLACE` work policy,
+  non-fatal `setForeground` in `DownloadWorker`.
+- Playback speed: `Cached.loadMedia(lenient = true)` bounds like/save/follow lookups to 2s; video background
+  and subtitles bounded to 3s in `StreamableLoader`.
+- Video background: player released in `PlayerFragment.onDestroyView`, cross-protocol redirects allowed.
+- UI: only defaults changed (dark, AMOLED, grey accent, gradients and dynamic player off). No layout rework yet.
+
+## CI (.github/workflows), the owner's own pattern from OnlyPlay
+- `apply-patch-and-build.yml`: a `*.zip` pushed to the repo root is unzipped over the repo and removed
+  (a zip with "full" in its name first deletes every project file except `.github/`), committed, then
+  `./gradlew assembleNightly` runs and the APK is uploaded as artifact `dotmusic-apk`.
+  The first upload of this repo must be done by hand (nothing exists yet to unzip it).
+  Changing files under `.github/` through a zip can be rejected by the default token.
+- `release.yml`: manual run with a tag input, builds and publishes `DotMusic-<tag>.apk` as a GitHub Release.
+
+## Not verified / next steps
+1. Fix any compile errors from the first CI run (likely spots: `DownloadExtension.kt`, `Cached.kt`).
+2. Try a real download and check the file plays from the Downloads/Library screen.
+3. Check song start time and the video background on a device.
+4. Optional: real minimal layouts (needs screenshots), ID3 tags, public Music folder export.
