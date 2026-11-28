@@ -1,0 +1,55 @@
+name: Make Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Version tag, for example v1.0.0'
+        required: true
+        default: 'v1.0.0'
+      prerelease:
+        description: 'Mark as pre-release'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: 'temurin'
+          java-version: 17
+          cache: 'gradle'
+
+      - run: chmod +x ./gradlew
+      - run: ./gradlew assembleNightly
+
+      - name: Collect APK
+        run: |
+          set -e
+          mkdir -p out
+          cp app/build/outputs/apk/nightly/app-nightly.apk "out/DotMusic-${{ inputs.tag }}.apk"
+          ls -lh out
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.tag }}
+          name: Dot Music ${{ inputs.tag }}
+          body: |
+            Dot Music ${{ inputs.tag }}
+            Created by darkdesign69.
+            Installs over the previous version.
+          files: out/*.apk
+          prerelease: ${{ inputs.prerelease }}
+          draft: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
