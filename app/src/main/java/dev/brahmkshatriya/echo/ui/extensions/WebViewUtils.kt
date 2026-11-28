@@ -51,6 +51,16 @@ object WebViewUtils {
     private const val USER_AGENT =
         "Mozilla/5.0 (Linux; Android 2; Jeff Bezos) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/66.0.3359.158 Mobile Safari/537.36"
 
+    /**
+     * The phone's real WebView user agent minus the "; wv" / "Version/x.y" markers, so login pages
+     * (Spotify, Google...) treat it as normal Chrome instead of the ancient fake UA above.
+     */
+    private fun browserUserAgent(context: android.content.Context): String = runCatching {
+        WebSettings.getDefaultUserAgent(context)
+            .replace("; wv", "")
+            .replace(Regex("Version/\\d+\\.\\d+ "), "")
+    }.getOrDefault(USER_AGENT)
+
     @Suppress("DEPRECATION")
     @SuppressLint("SetJavaScriptEnabled")
     fun <T> FragmentActivity.configure(
@@ -74,7 +84,7 @@ object WebViewUtils {
             javaScriptEnabled = true
             domStorageEnabled = true
             databaseEnabled = true
-            userAgentString = USER_AGENT
+            userAgentString = browserUserAgent(this@configure)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
                 isAlgorithmicDarkeningAllowed = true
         }

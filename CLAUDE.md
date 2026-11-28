@@ -29,11 +29,20 @@ Android app, Kotlin, Media3. The owner (darkdesign69) maintains it by uploading 
 - Bundled extensions never show "Error while updating": `ExtensionsViewModel.getExtensionUpdate` swallows background
   update failures for `BundledExtensions.IDS` (manual update from the extension page still shows errors) and the
   update HTTP client has 30s/90s timeouts for slow mobile data.
-- Built-in Local Downloader copies the finished file to public `Music/Dot Music` (survives uninstall/clear data),
-  falling back to the app folder. EchoDown already saves to public folders; its size is set in
-  Extensions > EchoDown > Download Quality.
+- Downloads go to public storage: `download/PublicStorage.kt` copies every finished song from the app's private
+  folder into `Music/Dot Music` via MediaStore (scoped-storage safe; File copy + scan on Android 9-), called from
+  `TaggingTask` for any download extension. Visible in the Files app and other players, survives uninstall. If the
+  export fails the private file is kept. Files already public (EchoDown's own folders) are left alone.
+  `Downloader.init` also moves songs downloaded by older builds out of the private folder once (DB `finalFile`
+  updated). EchoDown size = Extensions > EchoDown > Download Quality.
 - Signing: `nightly` (what CI builds) uses the committed `app/dotmusic.jks`, so new builds install over old ones
   and keep app data. Only a build signed with a different key forces an uninstall.
+- App self-update is disabled (`AppUpdater.SELF_UPDATE_ENABLED = false`): `app_github_repo` still says
+  `brahmkshatriya/echo`, so the nightly updater tried to download Echo's build and showed "zip END header not
+  found". To enable, set `app_github_repo` to this app's repo and make the workflow name match `nightly.yml`.
+- Login WebView (`WebViewUtils.browserUserAgent`) now uses the phone's real Chrome user agent (minus `; wv`) instead
+  of the fake Chrome 66 one, which Spotify/Google login pages can reject. Not verified on device. Spotify also has
+  an "sp_dc Cookie (Alternative Login)" option on its login screen.
 - Playback speed: `Cached.loadMedia(lenient = true)` bounds like/save/follow lookups to 2s; video background
   and subtitles bounded to 3s in `StreamableLoader`.
 - Video background: player released in `PlayerFragment.onDestroyView`, cross-protocol redirects allowed.

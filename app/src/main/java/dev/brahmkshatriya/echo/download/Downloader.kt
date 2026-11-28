@@ -64,6 +64,23 @@ class Downloader(
 
     val taskManager = TaskManager(this)
 
+    init {
+        // Songs downloaded by older builds sit in the app's private folder and vanish on uninstall:
+        // move them into public Music/Dot Music once. Already-moved songs are skipped.
+        scope.launch {
+            runCatching {
+                dao.getDownloadsFlow().first().forEach { d ->
+                    val path = d.finalFile ?: return@forEach
+                    val file = File(path)
+                    if (!file.exists() || !PublicStorage.isPrivate(app.context, file)) return@forEach
+                    val moved = PublicStorage.exportToMusic(app.context, file) ?: return@forEach
+                    dao.insertDownloadEntity(d.copy(finalFile = moved.toString()))
+                    file.delete()
+                }
+            }
+        }
+    }
+
     fun add(
         downloads: List<DownloadContext>
     ) = scope.launch {

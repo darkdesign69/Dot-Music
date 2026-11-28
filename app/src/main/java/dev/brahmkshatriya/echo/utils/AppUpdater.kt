@@ -24,8 +24,16 @@ object AppUpdater {
 
     private val client = OkHttpClient()
 
-    @Suppress("KotlinConstantConditions")
+    /**
+     * The in-app self-updater is off for Dot Music: app_github_repo still points at the upstream Echo repo,
+     * so "nightly" would download Echo's build (and fail with "zip END header not found").
+     * Turn on only after pointing app_github_repo at this app's own repo.
+     */
+    private const val SELF_UPDATE_ENABLED = false
+
+    @Suppress("KotlinConstantConditions", "UNREACHABLE_CODE")
     suspend fun updateApp(app: App): File? {
+        if (!SELF_UPDATE_ENABLED) return null
         val throwableFlow = app.throwFlow
         val messageFlow = app.messageFlow
         val githubRepo = app.context.getString(R.string.app_github_repo)
