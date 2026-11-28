@@ -21,11 +21,19 @@ Android app, Kotlin, Media3. The owner (darkdesign69) maintains it by uploading 
   non-fatal `setForeground` in `DownloadWorker`.
 - Bundled extensions: `extensions/BundledExtensions.kt` copies `assets/extensions/*.apk` (YouTube Music =
   Abhishek890/Eco-Youtube_Music `vba0fa73`, Spotify = itsmechinmoy/echo-spotify-extension `vce35dbf`, LRCLIB lyrics = shub39/echo-lrclib-extension `vb4a08d5`,
-  EchoDown arm64 = LuftVerbot/echo-echodown-extension `v2286751`) into `filesDir/extensions/bundled_*.apk` once per
-  `VERSION`, called from `ExtensionLoader` before the repository is built. Fresh installs open on YouTube Music
+  EchoDown arm64 = LuftVerbot/echo-echodown-extension `v2286751`) into `filesDir/extensions/<id>.apk` (same name the updater/uninstall use; skipped if already installed; old
+  `bundled_*.apk` files are deleted) once per `VERSION`, called from `ExtensionLoader` before the repository is built. Fresh installs open on YouTube Music
   (`last_extension` = `Youtube_music`, id confirmed against the Echo extension list). Users can still disable/remove them.
   To update one: replace the file in assets and bump `VERSION`. arm32 EchoDown skipped (25 MB upload limit);
   32-bit phones just get no EchoDown, the built-in Local Downloader still works.
+- Bundled extensions never show "Error while updating": `ExtensionsViewModel.getExtensionUpdate` swallows background
+  update failures for `BundledExtensions.IDS` (manual update from the extension page still shows errors) and the
+  update HTTP client has 30s/90s timeouts for slow mobile data.
+- Built-in Local Downloader copies the finished file to public `Music/Dot Music` (survives uninstall/clear data),
+  falling back to the app folder. EchoDown already saves to public folders; its size is set in
+  Extensions > EchoDown > Download Quality.
+- Signing: `nightly` (what CI builds) uses the committed `app/dotmusic.jks`, so new builds install over old ones
+  and keep app data. Only a build signed with a different key forces an uninstall.
 - Playback speed: `Cached.loadMedia(lenient = true)` bounds like/save/follow lookups to 2s; video background
   and subtitles bounded to 3s in `StreamableLoader`.
 - Video background: player released in `PlayerFragment.onDestroyView`, cross-protocol redirects allowed.

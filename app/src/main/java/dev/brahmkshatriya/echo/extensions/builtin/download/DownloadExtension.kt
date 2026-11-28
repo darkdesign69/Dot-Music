@@ -118,11 +118,27 @@ class DownloadExtension(
             file.delete()
             if (!part.renameTo(file)) throw Exception("Could not save ${file.name}")
             done = true
-            file
+            // Final copy goes to the phone's public Music folder: files there are NOT deleted when
+            // the app is uninstalled or its data is cleared. Falls back to the app folder on failure.
+            publicCopy(file) ?: file
         } finally {
             if (!done) part.delete()
         }
     }
+
+    @Suppress("DEPRECATION")
+    private fun publicCopy(file: File): File? = runCatching {
+        val publicDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC)
+            .resolve("Dot Music").apply { mkdirs() }
+        val target = File(publicDir, file.name)
+        file.inputStream().use { i -> target.outputStream().use { o -> i.copyTo(o) } }
+        if (target.length() != file.length()) {
+            target.delete()
+            return null
+        }
+        file.delete()
+        target
+    }.getOrNull()
 
     private suspend fun copy(
         input: InputStream, size: Long, to: File, progressFlow: MutableStateFlow<Progress>

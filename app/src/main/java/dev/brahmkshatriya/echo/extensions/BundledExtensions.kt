@@ -19,39 +19,48 @@ object BundledExtensions {
     private const val VERSION = 1
     private const val YOUTUBE_MUSIC_ID = "Youtube_music"
 
+    /** Extension ids that ship inside the app. Their update checks fail silently (see ExtensionsViewModel). */
+    val IDS = setOf(YOUTUBE_MUSIC_ID, "spotify", "lrclib_lyrics", "echodown")
+
     // EchoDown ships native ffmpeg libs per ABI; only arm64 is bundled (keeps the upload under 25 MB)
     private fun abiAsset(): String? =
         if (Build.SUPPORTED_ABIS.contains("arm64-v8a")) "echodown_arm64.apk" else null
 
-    // asset file -> installed file name
+    // asset file -> extension id. The installed file is "<id>.apk", the same name the updater and
+    // the uninstall button use, so updating or removing a bundled extension behaves like any other.
     private fun list() = listOfNotNull(
-        "youtube_music.apk" to "bundled_youtube_music.apk",
-        "spotify.apk" to "bundled_spotify.apk",
-        "lrclib_lyrics.apk" to "bundled_lrclib_lyrics.apk",
-        abiAsset()?.let { it to "bundled_echodown.apk" },
+        "youtube_music.apk" to YOUTUBE_MUSIC_ID,
+        "spotify.apk" to "spotify",
+        "lrclib_lyrics.apk" to "lrclib_lyrics",
+        abiAsset()?.let { it to "echodown" },
     )
 
     fun seed(context: Context, settings: SharedPreferences) {
         val dir = context.getExtensionsFileDir()
+        dir.setWritable(true)
+        // Earlier patch seeded "bundled_<name>.apk"; drop those so there are no duplicates.
+        dir.listFiles { f -> f.name.startsWith("bundled_") }?.forEach {
+            it.setWritable(true)
+            it.delete()
+        }
         var seededAny = false
-        list().forEach { (asset, name) ->
-            val key = "bundled_ext_${name}_v$VERSION"
+        list().forEach { (asset, id) ->
+            val key = "bundled_ext_${id}_v$VERSION"
             if (settings.getBoolean(key, false)) return@forEach
             runCatching {
-                val tmp = File(context.cacheDir, "$name.tmp")
-                context.assets.open("extensions/$asset").use { i ->
-                    tmp.outputStream().use { o -> i.copyTo(o) }
+                val target = File(dir, "$id.apk")
+                // Already installed by hand (or a newer version from the updater): leave it alone.
+                if (!target.exists()) {
+                    val tmp = File(context.cacheDir, "$id.apk.tmp")
+                    context.assets.open("extensions/$asset").use { i ->
+                        tmp.outputStream().use { o -> i.copyTo(o) }
+                    }
+                    tmp.copyTo(target, overwrite = true)
+                    tmp.delete()
+                    target.setWritable(false) // Android refuses to load writable dex files
+                    seededAny = true
                 }
-                val target = File(dir, name)
-                dir.setWritable(true)
-                target.setWritable(true)
-                target.delete()
-                // renameTo can fail across folders, so copy then delete the temp
-                tmp.copyTo(target, overwrite = true)
-                tmp.delete()
-                target.setWritable(false) // Android refuses to load writable dex files
                 settings.edit { putBoolean(key, true) }
-                seededAny = true
             }
         }
         dir.setReadOnly()

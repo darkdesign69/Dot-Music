@@ -11,6 +11,7 @@ import dev.brahmkshatriya.echo.common.models.ExtensionType
 import dev.brahmkshatriya.echo.common.models.ImportType
 import dev.brahmkshatriya.echo.common.models.Message
 import dev.brahmkshatriya.echo.di.App
+import dev.brahmkshatriya.echo.extensions.BundledExtensions
 import dev.brahmkshatriya.echo.extensions.ExtensionLoader
 import dev.brahmkshatriya.echo.extensions.ExtensionUtils.getExtensionOrThrow
 import dev.brahmkshatriya.echo.extensions.ExtensionUtils.getOrThrow
@@ -37,6 +38,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
+import java.util.concurrent.TimeUnit
 import org.koin.androidx.viewmodel.ext.android.viewModel
 import java.io.File
 
@@ -206,18 +208,26 @@ class ExtensionsViewModel(
         }
     }
 
-    private val client = OkHttpClient()
+    // Slow mobile data needs more than OkHttp's default 10s, otherwise the update check "fails"
+    private val client = OkHttpClient.Builder()
+        .connectTimeout(30, TimeUnit.SECONDS)
+        .readTimeout(90, TimeUnit.SECONDS)
+        .build()
+
     private suspend fun getExtensionUpdate(
         extension: Extension<*>,
         show: Boolean = false
     ): File? {
         val currentVersion = extension.version
         val updateUrl = extension.metadata.updateUrl ?: return null
+        // Bundled extensions already work offline: a failed background check (GitHub rate limit,
+        // bad signal) is skipped quietly instead of showing "Error while updating" on every launch.
+        val silent = extension.id in BundledExtensions.IDS && !show
         val url = runCatching {
             getUpdateFileUrl(currentVersion, updateUrl, client).getOrThrow()
         }.recoverCatching {
             throw it.toAppException(extension)
-        }.getOrThrow(app.throwFlow)
+        }.let { if (silent) it.getOrNull() else it.getOrThrow(app.throwFlow) }
         if (url == null) {
             if (show) message(
                 app.context.getString(R.string.no_update_available_for_x, extension.name)
@@ -229,7 +239,7 @@ class ExtensionsViewModel(
             downloadUpdate(app.context, url, client).getOrThrow()
         }.recoverCatching {
             throw it.toAppException(extension)
-        }.getOrThrow(app.throwFlow) ?: return null
+        }.let { if (silent) it.getOrNull() else it.getOrThrow(app.throwFlow) } ?: return null
         return file
     }
 
