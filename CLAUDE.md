@@ -19,6 +19,13 @@ Android app, Kotlin, Media3. The owner (darkdesign69) maintains it by uploading 
   Plain progressive/raw audio only (no HLS/DASH/DRM), saves to the app Music folder, no ID3 tagging, no merging.
 - Download fixes: strong maps instead of WeakHashMap in `Downloader`, `APPEND_OR_REPLACE` work policy,
   non-fatal `setForeground` in `DownloadWorker`.
+- Bundled extensions: `extensions/BundledExtensions.kt` copies `assets/extensions/*.apk` (YouTube Music =
+  Abhishek890/Eco-Youtube_Music `vba0fa73`, Spotify = itsmechinmoy/echo-spotify-extension `vce35dbf`, LRCLIB lyrics = shub39/echo-lrclib-extension `vb4a08d5`,
+  EchoDown arm64 = LuftVerbot/echo-echodown-extension `v2286751`) into `filesDir/extensions/bundled_*.apk` once per
+  `VERSION`, called from `ExtensionLoader` before the repository is built. Fresh installs open on YouTube Music
+  (`last_extension` = `Youtube_music`, id confirmed against the Echo extension list). Users can still disable/remove them.
+  To update one: replace the file in assets and bump `VERSION`. arm32 EchoDown skipped (25 MB upload limit);
+  32-bit phones just get no EchoDown, the built-in Local Downloader still works.
 - Playback speed: `Cached.loadMedia(lenient = true)` bounds like/save/follow lookups to 2s; video background
   and subtitles bounded to 3s in `StreamableLoader`.
 - Video background: player released in `PlayerFragment.onDestroyView`, cross-protocol redirects allowed.
@@ -33,6 +40,8 @@ Android app, Kotlin, Media3. The owner (darkdesign69) maintains it by uploading 
 - `release.yml`: manual run with a tag input, builds and publishes `DotMusic-<tag>.apk` as a GitHub Release.
 
 ## Not verified / next steps
+0. Bundled extensions: confirm on a device that YouTube Music, Spotify, Lrclib and EchoDown show up (Spotify needs the user to log in) after a fresh install,
+   and that EchoDown + Local Downloader don't clash.
 1. Fix any compile errors from the first CI run (likely spots: `DownloadExtension.kt`, `Cached.kt`).
 2. Try a real download and check the file plays from the Downloads/Library screen.
 3. Check song start time and the video background on a device.

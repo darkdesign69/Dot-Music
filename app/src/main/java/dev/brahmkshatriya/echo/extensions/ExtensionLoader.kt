@@ -73,6 +73,10 @@ class ExtensionLoader(
         }
     }
 
+    // Must run before `repository` below reads the extensions folder.
+    @Suppress("unused")
+    private val bundled = BundledExtensions.seed(app.context, app.settings)
+
     val unified = lazy { UnifiedExtension(app, cache) }
     val fileIgnoreFlow = MutableSharedFlow<File?>()
     private val repository = CombinedRepository(
