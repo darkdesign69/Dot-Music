@@ -65,8 +65,11 @@ class ExtensionParser(
             id = get("id"),
             version = get("version"),
             icon = getOrNull("icon_url")?.toImageHolder(),
-            name = get("name"),
-            description = get("description"),
+            // The bundled downloader shows up as "Dot Downloader" instead of "EchoDown"
+            name = if (get("id") == "echodown") "Dot Downloader" else get("name"),
+            description = if (get("id") == "echodown")
+                "Downloads songs to your phone's Music folder"
+            else get("description"),
             author = get("author"),
             authorUrl = getOrNull("author_url"),
             repoUrl = getOrNull("repo_url"),

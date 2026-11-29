@@ -36,6 +36,9 @@ Android app, Kotlin, Media3. The owner (darkdesign69) maintains it by uploading 
   original file is kept.
   `Downloader.init` also moves songs downloaded by older builds out of the private folder once (DB `finalFile`
   updated). EchoDown size = Extensions > EchoDown > Download Quality.
+- EchoDown is the default downloader: `Downloader.downloadExtension()` prefers id `echodown` when enabled and only
+  falls back to the built-in Local Downloader otherwise (no settings change needed). `ExtensionParser` shows it as
+  "Dot Downloader" (display name/description only, id unchanged so updates keep working).
 - Signing: `nightly` (what CI builds) uses the committed `app/dotmusic.jks`, so new builds install over old ones
   and keep app data. Only a build signed with a different key forces an uninstall.
 - App self-update is disabled (`AppUpdater.SELF_UPDATE_ENABLED = false`): `app_github_repo` still says

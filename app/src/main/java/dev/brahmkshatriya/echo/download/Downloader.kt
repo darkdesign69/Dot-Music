@@ -46,9 +46,12 @@ class Downloader(
 ) {
     val unified = extensionLoader.unified.value
 
-    suspend fun downloadExtension() = extensionLoader.misc.value
-        .find { it.isClient<DownloadClient>() && it.isEnabled }
-        ?: throw DownloaderExtensionNotFoundException()
+    // EchoDown ("Dot Downloader") is always the default; the built-in Local Downloader is only a
+    // fallback for phones where EchoDown isn't installed or is disabled.
+    suspend fun downloadExtension() = extensionLoader.misc.value.let { list ->
+        list.find { it.id == "echodown" && it.isClient<DownloadClient>() && it.isEnabled }
+            ?: list.find { it.isClient<DownloadClient>() && it.isEnabled }
+    } ?: throw DownloaderExtensionNotFoundException()
 
     val scope = CoroutineScope(Dispatchers.IO) + CoroutineName("Downloader")
 
