@@ -71,6 +71,11 @@ Android app, Kotlin, Media3. The owner (darkdesign69) maintains it by uploading 
   app kill. Long-press menu of playlists/albums shows "Download all songs" first. Not compiled or run on a device;
   check adding many songs to a YouTube Music account playlist.
 
+- User report: new playlist could not be found and existing ones were not listed. Now "Create" makes it on the
+  source account (falls back to this phone), adds in chunks of 50, shows "Open playlist"; "Existing" merges
+  listEditablePlaylists + Library feed playlists + local ones and shows the error instead of hiding it. Root cause of
+  the empty account list is unconfirmed (extension is a closed apk). Not compiled or run.
+
 ## CI (.github/workflows), the owner's own pattern from OnlyPlay
 - `apply-patch-and-build.yml`: a `*.zip` pushed to the repo root is unzipped over the repo and removed
   (a zip with "full" in its name first deletes every project file except `.github/`), committed, then

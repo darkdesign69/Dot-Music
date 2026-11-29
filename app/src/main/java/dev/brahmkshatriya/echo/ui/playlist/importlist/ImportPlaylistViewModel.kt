@@ -3,6 +3,7 @@ package dev.brahmkshatriya.echo.ui.playlist.importlist
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.brahmkshatriya.echo.common.Extension
+import dev.brahmkshatriya.echo.common.clients.LibraryFeedClient
 import dev.brahmkshatriya.echo.common.clients.PlaylistEditClient
 import dev.brahmkshatriya.echo.common.clients.PlaylistEditorListenerClient
 import dev.brahmkshatriya.echo.common.clients.SearchFeedClient
@@ -15,6 +16,7 @@ import dev.brahmkshatriya.echo.di.App
 import dev.brahmkshatriya.echo.extensions.ExtensionLoader
 import dev.brahmkshatriya.echo.extensions.ExtensionUtils.getAs
 import dev.brahmkshatriya.echo.extensions.ExtensionUtils.isClient
+import dev.brahmkshatriya.echo.extensions.builtin.unified.UnifiedExtension.Companion.UNIFIED_ID
 import dev.brahmkshatriya.echo.extensions.builtin.unified.UnifiedExtension.Companion.client
 import dev.brahmkshatriya.echo.extensions.builtin.unified.UnifiedExtension.Companion.clientOrNull
 import dev.brahmkshatriya.echo.extensions.builtin.unified.UnifiedExtension.Companion.withExtensionId
@@ -41,13 +43,14 @@ class ImportPlaylistViewModel(
         val running: Boolean = false,
         val finished: Boolean = false,
         val saving: Boolean = false,
-        val savedTo: String? = null,
-        val added: Int = 0,
+        val saved: Saved? = null,
         val total: Int = 0,
         val done: Int = 0,
         val tracks: List<Track> = emptyList(),
         val missing: List<String> = emptyList(),
     )
+
+    data class Saved(val extensionId: String, val playlist: Playlist, val added: Int)
 
     /** An existing playlist: either local (Unified) or on the source's account. */
     data class Target(val local: Boolean, val playlist: Playlist, val label: String)
@@ -100,65 +103,114 @@ class ImportPlaylistViewModel(
         }
     }
 
-    suspend fun targets(): List<Target> = withContext(Dispatchers.IO) {
+    /** Playlists to add to, plus the account's error message if it could not be read. */
+    suspend fun targets(): Pair<List<Target>, String?> = withContext(Dispatchers.IO) {
+        var error: String? = null
+        val local = runCatching {
+            extensionLoader.unified.value.db.getCreatedPlaylists()
+                .map { Target(true, it, "${it.title} (this phone)") }
+        }.getOrElse {
+            error = it.message
+            emptyList()
+        }
+        val remote = source?.let { ext ->
+            val editable = ext.getAs<PlaylistEditClient, List<Playlist>> {
+                // Same call as the app's own "Save to playlist", which passes a track.
+                listEditablePlaylists(state.value.tracks.firstOrNull()).map { it.first }
+            }
+            // The editable list can come back empty, so also offer what the Library shows.
+            val library = ext.getAs<LibraryFeedClient, List<Playlist>> {
+                playlistsIn(loadLibraryFeed())
+            }
+            (editable.exceptionOrNull() ?: library.exceptionOrNull())?.let {
+                it.printStackTrace()
+                error = it.message
+            }
+            (editable.getOrNull().orEmpty() + library.getOrNull().orEmpty())
+                .distinctBy { it.id.removePrefix("VL") }
+                .map { Target(false, it, "${it.title} (${ext.name})") }
+        }.orEmpty()
+        (remote + local) to error
+    }
+
+    private suspend fun playlistsIn(feed: Feed<Shelf>): List<Playlist> {
+        val tab = feed.tabs.find { it.title.contains("playlist", true) } ?: feed.tabs.firstOrNull()
+        return feed.getPagedData(tab).pagedData.loadAll().flatMap {
+            when (it) {
+                is Shelf.Item -> listOf(it.media)
+                is Shelf.Lists.Items -> it.list
+                else -> emptyList()
+            }
+        }.filterIsInstance<Playlist>()
+    }
+
+    // The account first, so it shows in the Library the user is looking at; this phone if that fails.
+    fun createPlaylist(title: String) = save {
         runCatching {
-            val local = extensionLoader.unified.value.db.getCreatedPlaylists()
-                .map { Target(true, it, it.title) }
-            // Account playlists need a login; if that fails, local ones are still offered.
-            val remote = source?.let { ext ->
-                ext.getAs<PlaylistEditClient, List<Target>> {
-                    listEditablePlaylists(null).map { (it, _) ->
-                        Target(false, it, "${it.title} (${ext.name})")
+            val ext = source!!
+            ext.getAs<PlaylistEditClient, Saved> {
+                val playlist = createPlaylist(title, "Imported song list")
+                runCatching { addInChunks(this, playlist, emptyList(), state.value.tracks) }
+                    .onFailure {
+                        runCatching { deletePlaylist(playlist) }
+                        throw it
                     }
-                }.getOrNull()
-            }.orEmpty()
-            local + remote
+                Saved(ext.id, playlist, state.value.tracks.size)
+            }.getOrThrow()
         }.getOrElse {
             app.throwFlow.emit(it)
-            emptyList()
+            val db = extensionLoader.unified.value.db
+            val playlist = db.createPlaylist(title, "Imported song list")
+            val tracks = localTracks()
+            db.addTracksToPlaylist(playlist, 0, tracks)
+            Saved(UNIFIED_ID, playlist, tracks.size)
         }
     }
 
-    fun createPlaylist(title: String) = save(title) {
-        val db = extensionLoader.unified.value.db
-        val playlist = db.createPlaylist(title, "Imported song list")
-        val tracks = localTracks()
-        db.addTracksToPlaylist(playlist, 0, tracks)
-        tracks.size
-    }
-
-    fun addTo(target: Target) = save(target.playlist.title) {
+    fun addTo(target: Target) = save {
         if (target.local) {
             val db = extensionLoader.unified.value.db
             val old = db.getTracks(target.playlist)
             val ids = old.map { it.id }.toSet()
             val new = localTracks().filter { it.id !in ids }
             db.addTracksToPlaylist(target.playlist, old.size, new)
-            new.size
-        } else source!!.getAs<PlaylistEditClient, Int> {
-            val loaded = loadPlaylist(target.playlist)
-            check(loaded.isEditable) { "This playlist cannot be edited" }
-            val old = loadTracks(loaded).loadAll()
-            val ids = old.map { it.id }.toSet()
-            val new = state.value.tracks.filter { it.id !in ids }
-            if (new.isNotEmpty()) {
-                val listener = this as? PlaylistEditorListenerClient
-                listener?.onEnterPlaylistEditor(loaded, old)
-                addTracksToPlaylist(loaded, old, old.size, new)
-                listener?.onExitPlaylistEditor(loaded, old + new)
-            }
-            new.size
-        }.getOrThrow()
+            Saved(UNIFIED_ID, target.playlist, new.size)
+        } else {
+            val ext = source!!
+            ext.getAs<PlaylistEditClient, Saved> {
+                val loaded = loadPlaylist(target.playlist)
+                check(loaded.isEditable) { "This playlist cannot be edited" }
+                val old = loadTracks(loaded).loadAll()
+                val ids = old.map { it.id }.toSet()
+                val new = state.value.tracks.filter { it.id !in ids }
+                addInChunks(this, loaded, old, new)
+                Saved(ext.id, loaded, new.size)
+            }.getOrThrow()
+        }
+    }
+
+    private suspend fun addInChunks(
+        client: PlaylistEditClient, playlist: Playlist, old: List<Track>, new: List<Track>,
+    ) {
+        if (new.isEmpty()) return
+        val listener = client as? PlaylistEditorListenerClient
+        listener?.onEnterPlaylistEditor(playlist, old)
+        var current = old
+        new.chunked(50).forEach {
+            client.addTracksToPlaylist(playlist, current, current.size, it)
+            current = current + it
+        }
+        listener?.onExitPlaylistEditor(playlist, current)
     }
 
     private fun localTracks() = state.value.tracks.map { it.withExtensionId(source!!.id, client) }
 
-    private fun save(title: String, block: suspend () -> Int) {
+    private fun save(block: suspend () -> Saved) {
         if (state.value.saving) return
         state.value = state.value.copy(saving = true)
         viewModelScope.launch(Dispatchers.IO) {
             runCatching { block() }.onSuccess {
-                state.value = state.value.copy(saving = false, savedTo = title, added = it)
+                state.value = state.value.copy(saving = false, saved = it)
             }.onFailure {
                 // Found songs are kept so the user can retry or pick another playlist.
                 app.throwFlow.emit(it)

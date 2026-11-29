@@ -18,6 +18,9 @@ import com.google.android.material.progressindicator.LinearProgressIndicator
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
 import dev.brahmkshatriya.echo.R
+import dev.brahmkshatriya.echo.extensions.builtin.unified.UnifiedExtension.Companion.UNIFIED_ID
+import dev.brahmkshatriya.echo.ui.common.FragmentUtils.openFragment
+import dev.brahmkshatriya.echo.ui.media.MediaFragment
 import dev.brahmkshatriya.echo.utils.ContextUtils.observe
 import kotlinx.coroutines.launch
 import org.koin.androidx.viewmodel.ext.android.activityViewModel
@@ -78,12 +81,13 @@ class ImportPlaylistBottomSheet : BottomSheetDialogFragment() {
         }
         val createButton = button(R.string.import_create)
         val existingButton = button(R.string.import_add_existing)
+        val openButton = button(R.string.import_open)
         val resetButton = button(R.string.import_start_over)
 
         fun gap() = View(ctx).apply { layoutParams = LinearLayout.LayoutParams(1, dp(12)) }
         listOf(
             heading, gap(), nameLayout, gap(), listLayout, gap(), startButton,
-            progress, gap(), status, gap(), createButton, existingButton, resetButton
+            progress, gap(), status, gap(), createButton, existingButton, openButton, resetButton
         // No params here: passing them would replace the gaps' 12dp height and a plain View
         // with WRAP_CONTENT fills the whole sheet, pushing everything below it off screen.
         ).forEach { root.addView(it) }
@@ -103,10 +107,11 @@ class ImportPlaylistBottomSheet : BottomSheetDialogFragment() {
         existingButton.setOnClickListener {
             existingButton.isEnabled = false
             viewLifecycleOwner.lifecycleScope.launch {
-                val targets = viewModel.targets()
+                val (targets, error) = viewModel.targets()
                 existingButton.isEnabled = true
+                if (error != null) status.text = getString(R.string.import_playlists_error, error)
                 if (targets.isEmpty()) {
-                    status.text = getString(R.string.import_no_playlists)
+                    if (error == null) status.text = getString(R.string.import_no_playlists)
                     return@launch
                 }
                 MaterialAlertDialogBuilder(requireContext())
@@ -117,17 +122,25 @@ class ImportPlaylistBottomSheet : BottomSheetDialogFragment() {
                     .show()
             }
         }
+        openButton.setOnClickListener {
+            val saved = viewModel.state.value.saved ?: return@setOnClickListener
+            requireActivity().openFragment<MediaFragment>(
+                null, MediaFragment.getBundle(saved.extensionId, saved.playlist, false)
+            )
+            dismiss()
+        }
         resetButton.setOnClickListener { viewModel.reset() }
 
         observe(viewModel.state) { s ->
             val inputs = !s.running && !s.finished
-            val choosing = s.finished && !s.saving && s.savedTo == null
+            val choosing = s.finished && !s.saving && s.saved == null
             nameLayout.isVisible = choosing
             listLayout.isVisible = inputs
             startButton.isVisible = inputs
             progress.isVisible = s.running
             createButton.isVisible = choosing && s.tracks.isNotEmpty()
             existingButton.isVisible = choosing && s.tracks.isNotEmpty()
+            openButton.isVisible = s.saved != null
             resetButton.isVisible = s.finished && !s.saving
             status.isVisible = !inputs
             if (s.total > 0) {
@@ -136,7 +149,11 @@ class ImportPlaylistBottomSheet : BottomSheetDialogFragment() {
             status.text = when {
                 s.running -> getString(R.string.import_progress, s.done, s.total, s.tracks.size)
                 s.saving -> getString(R.string.import_saving)
-                s.savedTo != null -> getString(R.string.import_saved, s.added, s.savedTo)
+                s.saved != null -> getString(
+                    if (s.saved.extensionId == UNIFIED_ID) R.string.import_saved_phone
+                    else R.string.import_saved_account,
+                    s.saved.added, s.saved.playlist.title
+                )
                 s.finished -> finishedText(s)
                 else -> ""
             }
@@ -148,7 +165,7 @@ class ImportPlaylistBottomSheet : BottomSheetDialogFragment() {
     override fun onDestroyView() {
         super.onDestroyView()
         // Unsaved results stay, so closing the sheet by accident loses nothing.
-        if (viewModel.state.value.savedTo != null) viewModel.reset()
+        if (viewModel.state.value.saved != null) viewModel.reset()
     }
 
     private fun countOf(text: String) = ImportPlaylistViewModel.parse(text).size

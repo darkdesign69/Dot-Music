@@ -379,7 +379,10 @@
     <string name="import_add_existing" translatable="false">Add to existing playlist</string>
     <string name="import_no_playlists" translatable="false">No existing playlists. Create a new one.</string>
     <string name="import_saving" translatable="false">Saving…</string>
-    <string name="import_saved" translatable="false">%1$d songs added to \"%2$s\".</string>
+    <string name="import_saved_account" translatable="false">%1$d songs added to \"%2$s\". It is in your YouTube Music Library.</string>
+    <string name="import_saved_phone" translatable="false">%1$d songs added to \"%2$s\" on this phone. To find it later: tap the top-left icon, choose Unified Extension, open Library.</string>
+    <string name="import_open" translatable="false">Open playlist</string>
+    <string name="import_playlists_error" translatable="false">Could not load account playlists: %1$s</string>
     <string name="import_start_over" translatable="false">Start over</string>
     <string name="download_all_songs" translatable="false">Download all songs</string>
     <string name="add_song">Add Song</string>
