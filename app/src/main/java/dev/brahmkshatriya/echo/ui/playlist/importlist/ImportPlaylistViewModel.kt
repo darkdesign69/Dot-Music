@@ -3,13 +3,17 @@ package dev.brahmkshatriya.echo.ui.playlist.importlist
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.brahmkshatriya.echo.common.Extension
+import dev.brahmkshatriya.echo.common.clients.PlaylistEditClient
+import dev.brahmkshatriya.echo.common.clients.PlaylistEditorListenerClient
 import dev.brahmkshatriya.echo.common.clients.SearchFeedClient
 import dev.brahmkshatriya.echo.common.models.Feed
+import dev.brahmkshatriya.echo.common.models.Feed.Companion.loadAll
 import dev.brahmkshatriya.echo.common.models.Playlist
 import dev.brahmkshatriya.echo.common.models.Shelf
 import dev.brahmkshatriya.echo.common.models.Track
 import dev.brahmkshatriya.echo.di.App
 import dev.brahmkshatriya.echo.extensions.ExtensionLoader
+import dev.brahmkshatriya.echo.extensions.ExtensionUtils.getAs
 import dev.brahmkshatriya.echo.extensions.ExtensionUtils.isClient
 import dev.brahmkshatriya.echo.extensions.builtin.unified.UnifiedExtension.Companion.client
 import dev.brahmkshatriya.echo.extensions.builtin.unified.UnifiedExtension.Companion.clientOrNull
@@ -22,11 +26,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
 
 /**
- * Turns a list of song names into a playlist: every name is searched on YouTube Music (or the first
- * enabled music extension that can search), the best track is added to a new local playlist.
- * The playlist can then be downloaded in one go with the normal playlist Download action.
+ * Searches every song name on YouTube Music (or the first enabled music extension that can search),
+ * then saves the found tracks to a new local playlist or an existing one.
  */
 class ImportPlaylistViewModel(
     val app: App,
@@ -36,65 +40,59 @@ class ImportPlaylistViewModel(
     data class State(
         val running: Boolean = false,
         val finished: Boolean = false,
-        val title: String = "",
+        val saving: Boolean = false,
+        val savedTo: String? = null,
+        val added: Int = 0,
         val total: Int = 0,
         val done: Int = 0,
-        val found: Int = 0,
+        val tracks: List<Track> = emptyList(),
         val missing: List<String> = emptyList(),
-        val playlist: Playlist? = null,
     )
 
+    /** An existing playlist: either local (Unified) or on the source's account. */
+    data class Target(val local: Boolean, val playlist: Playlist, val label: String)
+
     val state = MutableStateFlow(State())
+    private var source: Extension<*>? = null
+    private var client: Any? = null
 
     fun reset() {
-        if (!state.value.running) state.value = State()
+        if (!state.value.running && !state.value.saving) state.value = State()
     }
 
-    fun start(title: String, rawList: String) {
+    // Only searches. Nothing is saved until the user picks where the songs go.
+    // shortcut: results live in memory, persist them if losing them on app kill matters.
+    fun start(rawList: String) {
         if (state.value.running) return
         val names = parse(rawList)
         if (names.isEmpty()) return
-        state.value = State(running = true, title = title, total = names.size)
+        state.value = State(running = true, total = names.size)
         viewModelScope.launch(Dispatchers.IO) {
             runCatching {
-                val source = extensionLoader.music.value.let { list ->
+                val found = extensionLoader.music.value.let { list ->
                     list.find { it.id == YOUTUBE_MUSIC_ID && it.isEnabled && it.isClient<SearchFeedClient>() }
                         ?: list.firstOrNull { it.isEnabled && it.id != "unified" && it.isClient<SearchFeedClient>() }
                 } ?: error("No music extension that can search is enabled")
-                val client = source.clientOrNull<Any, Any> { this }
-                val unified = extensionLoader.unified.value
-                val playlist = unified.db.createPlaylist(title, "Imported song list")
-                state.value = state.value.copy(playlist = playlist)
+                source = found
+                client = found.clientOrNull<Any, Any> { this }
 
-                val seen = HashSet<String>()
+                val tracks = LinkedHashMap<String, Track>()
                 val missing = mutableListOf<String>()
-                var found = 0
                 var done = 0
                 val permits = Semaphore(4)
                 names.chunked(20).forEach { chunk ->
                     val results = coroutineScope {
                         chunk.map { name ->
-                            async { name to permits.withPermit { search(source, client, name) } }
+                            async { name to permits.withPermit { search(found, name) } }
                         }.awaitAll()
                     }
-                    val tracks = mutableListOf<Track>()
                     results.forEach { (name, track) ->
-                        when {
-                            track == null -> missing.add(name)
-                            seen.add(track.id) -> tracks.add(track)
-                        }
-                    }
-                    // Saved every chunk, so a stopped import still keeps what it found.
-                    if (tracks.isNotEmpty()) {
-                        unified.db.addTracksToPlaylist(playlist, found, tracks)
-                        found += tracks.size
+                        if (track == null) missing.add(name) else tracks[track.id] = track
                     }
                     done += chunk.size
-                    state.value = state.value.copy(done = done, found = found)
+                    state.value = state.value.copy(done = done, tracks = tracks.values.toList())
                 }
-                state.value = state.value.copy(
-                    running = false, finished = true, missing = missing, done = names.size
-                )
+                state.value = state.value.copy(running = false, finished = true, missing = missing)
             }.onFailure {
                 app.throwFlow.emit(it)
                 state.value = state.value.copy(running = false)
@@ -102,8 +100,75 @@ class ImportPlaylistViewModel(
         }
     }
 
+    suspend fun targets(): List<Target> = withContext(Dispatchers.IO) {
+        runCatching {
+            val local = extensionLoader.unified.value.db.getCreatedPlaylists()
+                .map { Target(true, it, it.title) }
+            // Account playlists need a login; if that fails, local ones are still offered.
+            val remote = source?.let { ext ->
+                ext.getAs<PlaylistEditClient, List<Target>> {
+                    listEditablePlaylists(null).map { (it, _) ->
+                        Target(false, it, "${it.title} (${ext.name})")
+                    }
+                }.getOrNull()
+            }.orEmpty()
+            local + remote
+        }.getOrElse {
+            app.throwFlow.emit(it)
+            emptyList()
+        }
+    }
+
+    fun createPlaylist(title: String) = save(title) {
+        val db = extensionLoader.unified.value.db
+        val playlist = db.createPlaylist(title, "Imported song list")
+        val tracks = localTracks()
+        db.addTracksToPlaylist(playlist, 0, tracks)
+        tracks.size
+    }
+
+    fun addTo(target: Target) = save(target.playlist.title) {
+        if (target.local) {
+            val db = extensionLoader.unified.value.db
+            val old = db.getTracks(target.playlist)
+            val ids = old.map { it.id }.toSet()
+            val new = localTracks().filter { it.id !in ids }
+            db.addTracksToPlaylist(target.playlist, old.size, new)
+            new.size
+        } else source!!.getAs<PlaylistEditClient, Int> {
+            val loaded = loadPlaylist(target.playlist)
+            check(loaded.isEditable) { "This playlist cannot be edited" }
+            val old = loadTracks(loaded).loadAll()
+            val ids = old.map { it.id }.toSet()
+            val new = state.value.tracks.filter { it.id !in ids }
+            if (new.isNotEmpty()) {
+                val listener = this as? PlaylistEditorListenerClient
+                listener?.onEnterPlaylistEditor(loaded, old)
+                addTracksToPlaylist(loaded, old, old.size, new)
+                listener?.onExitPlaylistEditor(loaded, old + new)
+            }
+            new.size
+        }.getOrThrow()
+    }
+
+    private fun localTracks() = state.value.tracks.map { it.withExtensionId(source!!.id, client) }
+
+    private fun save(title: String, block: suspend () -> Int) {
+        if (state.value.saving) return
+        state.value = state.value.copy(saving = true)
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { block() }.onSuccess {
+                state.value = state.value.copy(saving = false, savedTo = title, added = it)
+            }.onFailure {
+                // Found songs are kept so the user can retry or pick another playlist.
+                app.throwFlow.emit(it)
+                state.value = state.value.copy(saving = false)
+            }
+        }
+    }
+
     private suspend fun search(
-        source: Extension<*>, client: Any?, name: String,
+        source: Extension<*>, name: String,
     ): Track? {
         repeat(2) {
             val track = runCatching {
@@ -111,7 +176,7 @@ class ImportPlaylistViewModel(
                 val data = feed.run { getPagedData(feed.tabs.firstOrNull()) }
                 data.pagedData.loadPage(null).data.firstNotNullOfOrNull { it.firstTrack() }
             }.getOrNull()
-            if (track != null) return track.withExtensionId(source.id, client)
+            if (track != null) return track
         }
         return null
     }

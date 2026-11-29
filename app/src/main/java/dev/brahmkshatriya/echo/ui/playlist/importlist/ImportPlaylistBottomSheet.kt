@@ -10,23 +10,23 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.view.isVisible
 import androidx.core.widget.NestedScrollView
+import androidx.lifecycle.lifecycleScope
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment
 import com.google.android.material.button.MaterialButton
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.progressindicator.LinearProgressIndicator
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
 import dev.brahmkshatriya.echo.R
-import dev.brahmkshatriya.echo.extensions.builtin.unified.UnifiedExtension.Companion.UNIFIED_ID
-import dev.brahmkshatriya.echo.ui.download.DownloadViewModel
 import dev.brahmkshatriya.echo.utils.ContextUtils.observe
+import kotlinx.coroutines.launch
 import org.koin.androidx.viewmodel.ext.android.activityViewModel
 
-/** Paste song names (or leave empty to use the built-in list) -> playlist -> optional download all. */
+/** Paste song names (or leave empty for the built-in list) -> search -> new or existing playlist. */
 class ImportPlaylistBottomSheet : BottomSheetDialogFragment() {
 
     // Activity scope so the import keeps running if this sheet is closed.
     private val viewModel by activityViewModel<ImportPlaylistViewModel>()
-    private val downloadViewModel by activityViewModel<DownloadViewModel>()
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
@@ -72,47 +72,71 @@ class ImportPlaylistBottomSheet : BottomSheetDialogFragment() {
         }
         val progress = LinearProgressIndicator(ctx).apply { max = 100 }
         val status = TextView(ctx).apply { textSize = 15f }
-        val downloadButton = MaterialButton(ctx).apply {
-            text = getString(R.string.import_download_all)
+        fun button(textId: Int) = MaterialButton(ctx).apply {
+            text = getString(textId)
             minHeight = dp(56)
         }
+        val createButton = button(R.string.import_create)
+        val existingButton = button(R.string.import_add_existing)
+        val resetButton = button(R.string.import_start_over)
 
         fun gap() = View(ctx).apply { layoutParams = LinearLayout.LayoutParams(1, dp(12)) }
         listOf(
             heading, gap(), nameLayout, gap(), listLayout, gap(), startButton,
-            progress, gap(), status, gap(), downloadButton
+            progress, gap(), status, gap(), createButton, existingButton, resetButton
         // No params here: passing them would replace the gaps' 12dp height and a plain View
         // with WRAP_CONTENT fills the whole sheet, pushing everything below it off screen.
         ).forEach { root.addView(it) }
 
         startButton.setOnClickListener {
-            val title = nameEdit.text.toString().ifBlank { getString(R.string.import_default_name) }
             val text = listEdit.text.toString().ifBlank { builtInList() }
             if (ImportPlaylistViewModel.parse(text).isEmpty()) {
                 listLayout.error = getString(R.string.import_list_empty)
                 return@setOnClickListener
             }
-            viewModel.start(title, text)
+            viewModel.start(text)
         }
-        downloadButton.setOnClickListener {
-            val playlist = viewModel.state.value.playlist ?: return@setOnClickListener
-            downloadViewModel.addToDownload(requireActivity(), UNIFIED_ID, playlist, null)
-            dismiss()
+        createButton.setOnClickListener {
+            val title = nameEdit.text.toString().ifBlank { getString(R.string.import_default_name) }
+            viewModel.createPlaylist(title)
         }
+        existingButton.setOnClickListener {
+            existingButton.isEnabled = false
+            viewLifecycleOwner.lifecycleScope.launch {
+                val targets = viewModel.targets()
+                existingButton.isEnabled = true
+                if (targets.isEmpty()) {
+                    status.text = getString(R.string.import_no_playlists)
+                    return@launch
+                }
+                MaterialAlertDialogBuilder(requireContext())
+                    .setTitle(R.string.import_add_existing)
+                    .setItems(targets.map { it.label }.toTypedArray()) { _, i ->
+                        viewModel.addTo(targets[i])
+                    }
+                    .show()
+            }
+        }
+        resetButton.setOnClickListener { viewModel.reset() }
 
         observe(viewModel.state) { s ->
             val inputs = !s.running && !s.finished
-            nameLayout.isVisible = inputs
+            val choosing = s.finished && !s.saving && s.savedTo == null
+            nameLayout.isVisible = choosing
             listLayout.isVisible = inputs
             startButton.isVisible = inputs
             progress.isVisible = s.running
-            downloadButton.isVisible = s.finished && s.found > 0
-            status.isVisible = s.running || s.finished
+            createButton.isVisible = choosing && s.tracks.isNotEmpty()
+            existingButton.isVisible = choosing && s.tracks.isNotEmpty()
+            resetButton.isVisible = s.finished && !s.saving
+            status.isVisible = !inputs
             if (s.total > 0) {
                 progress.setProgressCompat(s.done * 100 / s.total, true)
             }
             status.text = when {
-                s.running -> getString(R.string.import_progress, s.done, s.total, s.found)
+                s.running -> getString(R.string.import_progress, s.done, s.total, s.tracks.size)
+                s.saving -> getString(R.string.import_saving)
+                s.savedTo != null -> getString(R.string.import_saved, s.added, s.savedTo)
                 s.finished -> finishedText(s)
                 else -> ""
             }
@@ -123,13 +147,14 @@ class ImportPlaylistBottomSheet : BottomSheetDialogFragment() {
 
     override fun onDestroyView() {
         super.onDestroyView()
-        viewModel.reset()
+        // Unsaved results stay, so closing the sheet by accident loses nothing.
+        if (viewModel.state.value.savedTo != null) viewModel.reset()
     }
 
     private fun countOf(text: String) = ImportPlaylistViewModel.parse(text).size
 
     private fun finishedText(s: ImportPlaylistViewModel.State): String {
-        val head = getString(R.string.import_done, s.found, s.title, s.missing.size)
+        val head = getString(R.string.import_found, s.tracks.size, s.missing.size)
         if (s.missing.isEmpty()) return head
         val shown = s.missing.take(15).joinToString("\n")
         val more = if (s.missing.size > 15) "\n…" else ""

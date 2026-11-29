@@ -65,6 +65,12 @@ Android app, Kotlin, Media3. The owner (darkdesign69) maintains it by uploading 
 - Fixed: the import sheet showed only its title. The `gap()` views lost their 12dp height because `addView` was
   given WRAP_CONTENT params, so the first one filled the sheet. The sheet now also scrolls. Not verified on device.
 
+- Import now only searches, then asks: "Create new playlist" (local Unified) or "Add to existing playlist" (local
+  playlists plus the source account's editable ones; duplicates skipped). It never downloads by itself. Replaces the
+  chunked saving and the sheet's download button described above. Unsaved results survive closing the sheet, not an
+  app kill. Long-press menu of playlists/albums shows "Download all songs" first. Not compiled or run on a device;
+  check adding many songs to a YouTube Music account playlist.
+
 ## CI (.github/workflows), the owner's own pattern from OnlyPlay
 - `apply-patch-and-build.yml`: a `*.zip` pushed to the repo root is unzipped over the repo and removed
   (a zip with "full" in its name first deletes every project file except `.github/`), committed, then

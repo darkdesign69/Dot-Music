@@ -137,12 +137,16 @@ class MediaMoreBottomSheet : BottomSheetDialogFragment(R.layout.dialog_media_mor
         state: MediaState.Loaded<*>?,
         loaded: Boolean,
         downloads: List<Downloader.Info>
-    ) = getPlayerButtons() +
-            getPlayButtons(client, state?.item ?: item, loaded) +
-            getPlaylistEditButtons(client, state, loaded) +
-            getDownloadButtons(client, state, downloads) +
-            getActionButtons(state) +
-            getItemButtons(state?.item ?: item)
+    ) = run {
+        val download = getDownloadButtons(client, state, downloads)
+        val main = getPlayerButtons() +
+                getPlayButtons(client, state?.item ?: item, loaded) +
+                getPlaylistEditButtons(client, state, loaded)
+        // Playlists and albums show "Download all songs" at the top.
+        val top = if ((state?.item ?: item) is EchoMediaItem.Lists) download + main
+        else main + download
+        top + getActionButtons(state) + getItemButtons(state?.item ?: item)
+    }
 
     private fun getPlayerButtons() = if (fromPlayer) listOf(
         button("audio_fx", R.string.audio_fx, R.drawable.ic_equalizer) {
@@ -222,7 +226,9 @@ class MediaMoreBottomSheet : BottomSheetDialogFragment(R.layout.dialog_media_mor
 
         listOfNotNull(
             if (downloadable) button(
-                "download", R.string.download, R.drawable.ic_download_for_offline
+                "download",
+                if (item is EchoMediaItem.Lists) R.string.download_all_songs else R.string.download,
+                R.drawable.ic_download_for_offline
             ) {
                 val downloadViewModel by activityViewModel<DownloadViewModel>()
                 downloadViewModel.addToDownload(requireActivity(), extensionId, item, itemContext)
