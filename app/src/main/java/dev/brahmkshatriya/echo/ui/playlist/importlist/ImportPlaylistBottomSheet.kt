@@ -9,6 +9,7 @@ import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.view.isVisible
+import androidx.core.widget.NestedScrollView
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.progressindicator.LinearProgressIndicator
@@ -80,7 +81,9 @@ class ImportPlaylistBottomSheet : BottomSheetDialogFragment() {
         listOf(
             heading, gap(), nameLayout, gap(), listLayout, gap(), startButton,
             progress, gap(), status, gap(), downloadButton
-        ).forEach { root.addView(it, LinearLayout.LayoutParams(-1, -2)) }
+        // No params here: passing them would replace the gaps' 12dp height and a plain View
+        // with WRAP_CONTENT fills the whole sheet, pushing everything below it off screen.
+        ).forEach { root.addView(it) }
 
         startButton.setOnClickListener {
             val title = nameEdit.text.toString().ifBlank { getString(R.string.import_default_name) }
@@ -114,7 +117,8 @@ class ImportPlaylistBottomSheet : BottomSheetDialogFragment() {
                 else -> ""
             }
         }
-        return root
+        // Scrolls so the buttons stay reachable with the keyboard open or a long result.
+        return NestedScrollView(ctx).apply { addView(root) }
     }
 
     override fun onDestroyView() {

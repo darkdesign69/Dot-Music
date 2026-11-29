@@ -62,6 +62,9 @@ Android app, Kotlin, Media3. The owner (darkdesign69) maintains it by uploading 
 - Video background: player released in `PlayerFragment.onDestroyView`, cross-protocol redirects allowed.
 - UI: only defaults changed (dark, AMOLED, grey accent, gradients and dynamic player off). No layout rework yet.
 
+- Fixed: the import sheet showed only its title. The `gap()` views lost their 12dp height because `addView` was
+  given WRAP_CONTENT params, so the first one filled the sheet. The sheet now also scrolls. Not verified on device.
+
 ## CI (.github/workflows), the owner's own pattern from OnlyPlay
 - `apply-patch-and-build.yml`: a `*.zip` pushed to the repo root is unzipped over the repo and removed
   (a zip with "full" in its name first deletes every project file except `.github/`), committed, then
