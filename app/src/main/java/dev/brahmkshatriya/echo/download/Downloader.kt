@@ -72,8 +72,9 @@ class Downloader(
                 dao.getDownloadsFlow().first().forEach { d ->
                     val path = d.finalFile ?: return@forEach
                     val file = File(path)
-                    if (!file.exists() || !PublicStorage.isPrivate(app.context, file)) return@forEach
-                    val moved = PublicStorage.exportToMusic(app.context, file) ?: return@forEach
+                    if (!file.exists() || PublicStorage.isExported(file)) return@forEach
+                    val moved = PublicStorage.exportToMusic(app.context, file).getOrNull()
+                        ?: return@forEach
                     dao.insertDownloadEntity(d.copy(finalFile = moved.toString()))
                     file.delete()
                 }

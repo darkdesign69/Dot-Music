@@ -3,26 +3,27 @@ package dev.brahmkshatriya.echo.download
 import android.content.ContentValues
 import android.content.Context
 import android.media.MediaScannerConnection
+import android.net.Uri
 import android.os.Build
 import android.os.Environment
+import android.os.Handler
+import android.os.Looper
 import android.provider.MediaStore
 import android.webkit.MimeTypeMap
+import android.widget.Toast
 import java.io.File
 
 /**
  * Copies a finished download into the phone's public Music/Dot Music folder through MediaStore, so
  * it shows up in the Files app and in every other music player, and is not deleted when the app is
- * uninstalled. Returns the new file, or null if anything fails (the caller then keeps the old file).
+ * uninstalled. Returns the new file, or a failure with the reason (the caller keeps the old file).
  */
 object PublicStorage {
     private const val FOLDER = "Dot Music"
 
-    /** True for files inside the app's own (private) folders, which are wiped on uninstall. */
-    fun isPrivate(context: Context, file: File): Boolean {
-        val path = file.absolutePath
-        return path.startsWith(context.filesDir.absolutePath)
-                || path.startsWith(context.cacheDir.absolutePath)
-                || path.contains("/Android/data/")
+    /** Songs already in Music/Dot Music need no export. */
+    fun isExported(file: File) = file.absolutePath.let {
+        it.contains("/Music/$FOLDER/") || it.contains("/Download/$FOLDER/")
     }
 
     private fun mimeOf(file: File): String = when (val ext = file.extension.lowercase()) {
@@ -36,21 +37,41 @@ object PublicStorage {
         else -> MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: "audio/*"
     }
 
-    fun exportToMusic(context: Context, file: File): File? = runCatching {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) exportQ(context, file)
-        else exportLegacy(context, file)
-    }.getOrNull()
+    /** Tries Music/Dot Music first, then Download/Dot Music, then (Android 9-) a plain file copy. */
+    fun exportToMusic(context: Context, file: File): Result<File> {
+        var last: Throwable = IllegalStateException("export failed")
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val tries = listOf(
+                Triple(
+                    MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),
+                    "${Environment.DIRECTORY_MUSIC}/$FOLDER", mimeOf(file)
+                ),
+                Triple(
+                    MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),
+                    "${Environment.DIRECTORY_DOWNLOADS}/$FOLDER", mimeOf(file)
+                ),
+            )
+            for ((collection, relative, mime) in tries) {
+                val r = runCatching { exportQ(context, file, collection, relative, mime) }
+                if (r.isSuccess) return r
+                last = r.exceptionOrNull() ?: last
+            }
+            return Result.failure(last)
+        }
+        return runCatching { exportLegacy(context, file) }
+    }
 
-    private fun exportQ(context: Context, file: File): File? {
+    private fun exportQ(
+        context: Context, file: File, collection: Uri, relative: String, mime: String,
+    ): File {
         val resolver = context.contentResolver
-        val collection = MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, file.name)
-            put(MediaStore.MediaColumns.MIME_TYPE, mimeOf(file))
-            put(MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_MUSIC}/$FOLDER")
+            put(MediaStore.MediaColumns.MIME_TYPE, mime)
+            put(MediaStore.MediaColumns.RELATIVE_PATH, relative)
             put(MediaStore.MediaColumns.IS_PENDING, 1)
         }
-        val uri = resolver.insert(collection, values) ?: return null
+        val uri = resolver.insert(collection, values) ?: error("MediaStore refused the file")
         try {
             val out = resolver.openOutputStream(uri) ?: error("no output stream")
             val copied = out.use { o -> file.inputStream().use { it.copyTo(o) } }
@@ -68,14 +89,15 @@ object PublicStorage {
             uri, arrayOf(MediaStore.MediaColumns.DATA), null, null, null
         )?.use { if (it.moveToFirst()) it.getString(0) else null }
         @Suppress("DEPRECATION")
-        return File(path ?: File(
-            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC),
-            "$FOLDER/${file.name}"
-        ).absolutePath)
+        return File(
+            path ?: File(
+                Environment.getExternalStorageDirectory(), "$relative/${file.name}"
+            ).absolutePath
+        )
     }
 
     @Suppress("DEPRECATION")
-    private fun exportLegacy(context: Context, file: File): File? {
+    private fun exportLegacy(context: Context, file: File): File {
         val dir = File(
             Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC), FOLDER
         ).apply { mkdirs() }
@@ -83,9 +105,16 @@ object PublicStorage {
         file.inputStream().use { i -> target.outputStream().use { i.copyTo(it) } }
         if (target.length() != file.length()) {
             target.delete()
-            return null
+            error("incomplete copy")
         }
         MediaScannerConnection.scanFile(context, arrayOf(target.absolutePath), null, null)
         return target
+    }
+
+    /** Short on-screen message so a failed save is never silent. */
+    fun toast(context: Context, text: String) {
+        Handler(Looper.getMainLooper()).post {
+            Toast.makeText(context.applicationContext, text, Toast.LENGTH_LONG).show()
+        }
     }
 }

@@ -21,11 +21,22 @@ class TaggingTask(
         val file = withDownloadExtension {
             tag(progressFlow, downloadContext, File(download.toTagFile!!))
         }
-        // Move the finished song out of the app's private folder into public Music/Dot Music
-        // (visible to the Files app and other players, survives uninstall). Keeps the old file on failure.
-        val exported = if (PublicStorage.isPrivate(app, file)) PublicStorage.exportToMusic(app, file) else null
-        val saved = exported ?: file
-        if (exported != null) file.delete()
+        // Copy the finished song into public Music/Dot Music (visible to the Files app and other
+        // players, survives uninstall). On failure keep the old file and say why on screen.
+        var saved = file
+        if (!PublicStorage.isExported(file)) {
+            val result = PublicStorage.exportToMusic(app, file)
+            val exported = result.getOrNull()
+            if (exported != null) {
+                file.delete()
+                saved = exported
+                PublicStorage.toast(app, "Saved to phone storage: Music/Dot Music")
+            } else {
+                PublicStorage.toast(
+                    app, "Could not save to phone storage: ${result.exceptionOrNull()?.message}"
+                )
+            }
+        }
         dao.insertDownloadEntity(download.copy(finalFile = saved.toString()))
         MediaScannerConnection.scanFile(
             app, arrayOf(saved.toString()), null, null

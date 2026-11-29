@@ -29,10 +29,11 @@ Android app, Kotlin, Media3. The owner (darkdesign69) maintains it by uploading 
 - Bundled extensions never show "Error while updating": `ExtensionsViewModel.getExtensionUpdate` swallows background
   update failures for `BundledExtensions.IDS` (manual update from the extension page still shows errors) and the
   update HTTP client has 30s/90s timeouts for slow mobile data.
-- Downloads go to public storage: `download/PublicStorage.kt` copies every finished song from the app's private
-  folder into `Music/Dot Music` via MediaStore (scoped-storage safe; File copy + scan on Android 9-), called from
-  `TaggingTask` for any download extension. Visible in the Files app and other players, survives uninstall. If the
-  export fails the private file is kept. Files already public (EchoDown's own folders) are left alone.
+- Downloads go to public storage: `download/PublicStorage.kt` copies EVERY finished song (whatever folder the download
+  extension used) into `Music/Dot Music` via MediaStore, falling back to `Download/Dot Music`; a toast says
+  "Saved to phone storage" or the exact error. Songs already in those folders are skipped (scoped-storage safe; File copy + scan on Android 9-), called from
+  `TaggingTask`. Visible in the Files app and other players, survives uninstall. If both exports fail the
+  original file is kept.
   `Downloader.init` also moves songs downloaded by older builds out of the private folder once (DB `finalFile`
   updated). EchoDown size = Extensions > EchoDown > Download Quality.
 - Signing: `nightly` (what CI builds) uses the committed `app/dotmusic.jks`, so new builds install over old ones
