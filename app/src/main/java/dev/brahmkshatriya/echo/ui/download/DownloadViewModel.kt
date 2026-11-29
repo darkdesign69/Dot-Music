@@ -36,7 +36,9 @@ class DownloadViewModel(
 
     @OptIn(ExperimentalCoroutinesApi::class)
     val downloadExtensions = extensionLoader.misc.mapLatest { list ->
+        // EchoDown ("Dot Downloader") first so playlist/album downloads use it by default
         list.filter { it.isEnabled && it.isClient<DownloadClient>() }
+            .sortedByDescending { it.id == "echodown" }
     }.stateIn(viewModelScope, Eagerly, null)
 
     val extensions = extensionLoader

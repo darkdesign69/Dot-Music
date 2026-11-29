@@ -39,6 +39,16 @@ Android app, Kotlin, Media3. The owner (darkdesign69) maintains it by uploading 
 - EchoDown is the default downloader: `Downloader.downloadExtension()` prefers id `echodown` when enabled and only
   falls back to the built-in Local Downloader otherwise (no settings change needed). `ExtensionParser` shows it as
   "Dot Downloader" (display name/description only, id unchanged so updates keep working).
+- Import playlist from a song list: Library > + (Create Playlist) > "Import songs from a list" opens
+  `ui/playlist/importlist/ImportPlaylistBottomSheet` (built in code, no XML). `ImportPlaylistViewModel` (activity-
+  scoped Koin VM) searches every name on YouTube Music (`Youtube_music`, else first searchable music extension)
+  4 at a time, takes the first Track found, tags it with `withExtensionId`, and saves in chunks of 20 into a new
+  Unified playlist (`unified.db`). Empty text box = built-in list `assets/import/my_songs.txt` (the user's 598
+  songs). `parse()` strips file-name junk ("(128k)", "_ltgr", "(1)", "x2mate.com -"), garbled "??" lines and
+  duplicates. The "Download all songs" button calls `DownloadViewModel.addToDownload(activity, UNIFIED_ID, playlist)`.
+  NOT compiled or run on a device. Check: search result quality, rate limits, YouTube extension login needs.
+- `DownloadViewModel.downloadExtensions` is sorted so EchoDown is first (UI downloads used the FIRST enabled download
+  extension, which ignored `Downloader.downloadExtension()` and could be Local Downloader).
 - Signing: `nightly` (what CI builds) uses the committed `app/dotmusic.jks`, so new builds install over old ones
   and keep app data. Only a build signed with a different key forces an uninstall.
 - App self-update is disabled (`AppUpdater.SELF_UPDATE_ENABLED = false`): `app_github_repo` still says

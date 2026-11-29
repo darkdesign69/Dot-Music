@@ -21,6 +21,7 @@ import dev.brahmkshatriya.echo.ui.player.PlayerViewModel
 import dev.brahmkshatriya.echo.ui.player.more.info.TrackInfoViewModel
 import dev.brahmkshatriya.echo.ui.player.more.lyrics.LyricsViewModel
 import dev.brahmkshatriya.echo.ui.playlist.create.CreatePlaylistViewModel
+import dev.brahmkshatriya.echo.ui.playlist.importlist.ImportPlaylistViewModel
 import dev.brahmkshatriya.echo.ui.playlist.delete.DeletePlaylistViewModel
 import dev.brahmkshatriya.echo.ui.playlist.edit.EditPlaylistViewModel
 import dev.brahmkshatriya.echo.ui.playlist.save.SaveToPlaylistViewModel
@@ -75,6 +76,7 @@ object DI {
         viewModelOf(::MediaViewModel)
 
         viewModelOf(::CreatePlaylistViewModel)
+        viewModelOf(::ImportPlaylistViewModel)
         viewModelOf(::DeletePlaylistViewModel)
         viewModelOf(::SaveToPlaylistViewModel)
         viewModelOf(::EditPlaylistViewModel)

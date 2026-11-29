@@ -368,6 +368,14 @@
     <string name="playlist_description">Playlist Description</string>
     <string name="create_playlist">Create Playlist</string>
     <string name="create">Create</string>
+    <string name="import_from_list" translatable="false">Import songs from a list</string>
+    <string name="import_default_name" translatable="false">My songs</string>
+    <string name="import_list_hint" translatable="false">Song names, one per line (empty = built-in list of %1$d songs)</string>
+    <string name="import_start" translatable="false">Find songs &amp; create playlist</string>
+    <string name="import_list_empty" translatable="false">No song names found</string>
+    <string name="import_progress" translatable="false">Searching… %1$d of %2$d checked, %3$d songs found</string>
+    <string name="import_done" translatable="false">Done! %1$d songs added to \"%2$s\". %3$d not found.</string>
+    <string name="import_download_all" translatable="false">Download all songs</string>
     <string name="add_song">Add Song</string>
     <string name="creating_x">Creating %1$s</string>
     <string name="playlist_name_empty">Playlist name is empty</string>
