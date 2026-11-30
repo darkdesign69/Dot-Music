@@ -2,6 +2,7 @@ package dev.brahmkshatriya.echo.download.tasks
 
 import android.content.Context
 import android.media.MediaScannerConnection
+import dev.brahmkshatriya.echo.common.models.Playlist
 import dev.brahmkshatriya.echo.download.Downloader
 import dev.brahmkshatriya.echo.download.PublicStorage
 import dev.brahmkshatriya.echo.download.db.models.TaskType
@@ -32,12 +33,14 @@ class TaggingTask(
         // players, survives uninstall). On failure keep the old file and say why on screen.
         var saved = file
         if (!PublicStorage.isExported(file)) {
-            val result = PublicStorage.exportToMusic(app, file)
+            val playlist = (downloadContext.context as? Playlist)?.title
+            val result = PublicStorage.exportToMusic(app, file, playlist)
             val exported = result.getOrNull()
             if (exported != null) {
                 file.delete()
                 saved = exported
-                PublicStorage.toast(app, "Saved to phone storage: Music/Dot Music")
+                // MediaStore may fall back to Download/, so show where it really went.
+                PublicStorage.toast(app, "Saved to ${exported.parent}")
             } else {
                 PublicStorage.toast(
                     app, "Could not save to phone storage: ${result.exceptionOrNull()?.message}"

@@ -38,17 +38,21 @@ object PublicStorage {
     }
 
     /** Tries Music/Dot Music first, then Download/Dot Music, then (Android 9-) a plain file copy. */
-    fun exportToMusic(context: Context, file: File): Result<File> {
+    fun exportToMusic(context: Context, file: File, subFolder: String? = null): Result<File> {
+        // A playlist's songs get their own folder inside Dot Music, named after the playlist.
+        val name = subFolder?.replace(Regex("""[\\/:*?"<>|\p{Cntrl}]"""), "_")
+            ?.trim(' ', '.')?.take(60)?.trim(' ', '.')?.takeIf { it.isNotEmpty() }
+        val folder = if (name == null) FOLDER else "$FOLDER/$name"
         var last: Throwable = IllegalStateException("export failed")
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val tries = listOf(
                 Triple(
                     MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),
-                    "${Environment.DIRECTORY_MUSIC}/$FOLDER", mimeOf(file)
+                    "${Environment.DIRECTORY_MUSIC}/$folder", mimeOf(file)
                 ),
                 Triple(
                     MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),
-                    "${Environment.DIRECTORY_DOWNLOADS}/$FOLDER", mimeOf(file)
+                    "${Environment.DIRECTORY_DOWNLOADS}/$folder", mimeOf(file)
                 ),
             )
             for ((collection, relative, mime) in tries) {
@@ -58,7 +62,7 @@ object PublicStorage {
             }
             return Result.failure(last)
         }
-        return runCatching { exportLegacy(context, file) }
+        return runCatching { exportLegacy(context, file, folder) }
     }
 
     private fun exportQ(
@@ -97,9 +101,9 @@ object PublicStorage {
     }
 
     @Suppress("DEPRECATION")
-    private fun exportLegacy(context: Context, file: File): File {
+    private fun exportLegacy(context: Context, file: File, folder: String): File {
         val dir = File(
-            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC), FOLDER
+            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC), folder
         ).apply { mkdirs() }
         val target = File(dir, file.name)
         file.inputStream().use { i -> target.outputStream().use { i.copyTo(it) } }

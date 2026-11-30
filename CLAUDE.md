@@ -88,6 +88,9 @@ Android app, Kotlin, Media3. The owner (darkdesign69) maintains it by uploading 
 - Import entry moved: "+" button in the main header (Home, Search, Library), left of the account icon; the link in
   the Create Playlist sheet is removed. This replaces the Library > Create route described above. Not compiled or run.
 
+- Playlist downloads are exported to Music/Dot Music/<playlist title>/ (PublicStorage subFolder). Songs downloaded
+  earlier stay where they are. No multi-select exists; playlists are queued one at a time. Not compiled or run.
+
 ## CI (.github/workflows), the owner's own pattern from OnlyPlay
 - `apply-patch-and-build.yml`: a `*.zip` pushed to the repo root is unzipped over the repo and removed
   (a zip with "full" in its name first deletes every project file except `.github/`), committed, then
