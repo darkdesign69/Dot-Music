@@ -43,6 +43,8 @@ class DownloadsAdapter(
         fun onExceptionClicked(data: ExceptionUtils.Data)
         fun onCancel(trackId: Long)
         fun onRestart(trackId: Long)
+        fun onPause(trackId: Long)
+        fun onResume(trackId: Long)
     }
 
     sealed class ViewHolder(itemView: View) : ScrollAnimViewHolder(itemView)
@@ -70,14 +72,21 @@ class DownloadsAdapter(
                     extensionIcon.setImageDrawable(it)
                 }
                 val sub = item.context?.mediaItem?.getOrNull()?.title
-                subtitle.text = sub
-                subtitle.isVisible = !sub.isNullOrEmpty()
+                val subText = if (item.paused) root.context.getString(R.string.paused_label) else sub
+                subtitle.text = subText
+                subtitle.isVisible = !subText.isNullOrEmpty()
 
                 exception.text = entity.exception?.title
                 exception.isVisible = exception.text.isNotEmpty()
 
                 remove.setOnClickListener {
                     listener.onCancel(entity.id)
+                }
+
+                pause.isVisible = entity.exception == null
+                pause.setIconResource(if (item.paused) R.drawable.ic_play else R.drawable.ic_pause)
+                pause.setOnClickListener {
+                    if (item.paused) listener.onResume(entity.id) else listener.onPause(entity.id)
                 }
 
                 retry.isVisible = entity.exception != null
@@ -115,6 +124,7 @@ class DownloadsAdapter(
         val context: ContextEntity?,
         val downloadEntity: DownloadEntity,
         val extension: Extension<*>?,
+        val paused: Boolean = false,
     ) : Item
 
     data class Task(val taskType: TaskType, val progress: Progress, val id: Long) : Item
@@ -157,7 +167,7 @@ class DownloadsAdapter(
         }.flatMap { info ->
             val download = info.download
             val extension = extensions.find { it.id == download.extensionId }
-            listOf(Download(info.context, download, extension)) + info.workers.map {
+            listOf(Download(info.context, download, extension, info.paused)) + info.workers.map {
                 Task(it.first, it.second, download.id)
             }
         }

@@ -23,9 +23,24 @@ class TaskManager(private val downloader: Downloader) {
     private val context = downloader.app.context
 
     val taskFlow = MutableStateFlow(listOf<TaskItem>())
-    private var taskSemaphores = TaskType.entries.associateWith { Semaphore(2) }
+    // Stream lookups (Loading) run one song at a time; the other steps use the downloader's limit.
+    private fun semaphores(limit: Int) =
+        TaskType.entries.associateWith { Semaphore(if (it == TaskType.Loading) 1 else limit) }
+
+    private var taskSemaphores = semaphores(2)
     fun setConcurrency(limit: Int) {
-        taskSemaphores = TaskType.entries.associateWith { Semaphore(limit) }
+        taskSemaphores = semaphores(limit)
+    }
+
+    /** Songs the user paused: their work is stopped and they are skipped until resumed. */
+    val paused = MutableStateFlow<Set<Long>>(setOf())
+    fun pause(ids: Collection<Long>) {
+        paused.value = paused.value + ids
+        ids.forEach { remove(it) }
+    }
+
+    fun resume(ids: Collection<Long>?) {
+        paused.value = if (ids == null) setOf() else paused.value - ids.toSet()
     }
 
     val progressFlow = channelFlow {
@@ -65,10 +80,12 @@ class TaskManager(private val downloader: Downloader) {
                     results.onEach { it.getOrThrow() }
                 }
             }
-            downloader.release(trackId)
             val new = taskFlow.value.toMutableList()
             new.removeAll { it.queue == items }
             taskFlow.value = new
+            // The loading step hands over to the download steps of the same song: keep the stream
+            // link it already resolved instead of asking YouTube a second time.
+            if (new.none { it.trackId == trackId }) downloader.release(trackId)
         }))
         taskFlow.value = list
     }
@@ -79,7 +96,9 @@ class TaskManager(private val downloader: Downloader) {
     }
 
     suspend fun awaitCompletion() {
-        downloadFlow.map { entities -> entities.filter { !it.isFinal } }.first { entities ->
+        combine(downloadFlow, paused) { entities, paused ->
+            entities.filter { !it.isFinal && it.id !in paused }
+        }.first { entities ->
             val works = taskFlow.value.map { it.trackId }
             val notStarted = entities.filter { !works.contains(it.id) }
             notStarted.forEach { enqueueLoadingWork(it.id) }

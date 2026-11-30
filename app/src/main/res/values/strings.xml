@@ -59,6 +59,10 @@
     <string name="extension">Extension</string>
     <string name="downloading_x">Downloading %1$s</string>
     <string name="cancel_all">Cancel All</string>
+    <string name="pause_all" translatable="false">Pause All</string>
+    <string name="resume_all" translatable="false">Resume All</string>
+    <string name="retry_failed" translatable="false">Retry Failed</string>
+    <string name="paused_label" translatable="false">Paused</string>
     <string name="download_progress">Download Progress</string>
     <string name="downloads">Downloads</string>
 

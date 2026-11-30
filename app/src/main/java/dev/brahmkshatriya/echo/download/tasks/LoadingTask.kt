@@ -29,9 +29,11 @@ class LoadingTask(
         var download = dao.getDownloadEntity(trackId)!!
         val extension = extensionsList.getExtensionOrThrow(download.extensionId)
         if (!download.loaded) {
-            val track = extension.getAs<TrackClient, Track> {
-                loadTrack(download.track.getOrThrow(), true)
-            }.getOrThrow()
+            val track = resolving {
+                extension.getAs<TrackClient, Track> {
+                    loadTrack(download.track.getOrThrow(), true)
+                }.getOrThrow()
+            }
             track.servers.ifEmpty { throw Exception("${track.title}: No servers found") }
             download = download.copy(data = track.toJson(), loaded = true)
             dao.insertDownloadEntity(download)
@@ -46,7 +48,7 @@ class LoadingTask(
         }
         progressFlow.value = Progress(totalSize, 2)
 
-        val server = downloader.getServer(trackId, download)
+        val server = resolving { downloader.getServer(trackId, download) }
 
         val indexes = download.indexes.ifEmpty {
             val sources = withDownloadExtension { selectSources(downloadContext, server) }

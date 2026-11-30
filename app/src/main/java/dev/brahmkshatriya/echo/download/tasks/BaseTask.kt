@@ -24,7 +24,9 @@ import dev.brahmkshatriya.echo.extensions.ExtensionUtils.getAs
 import dev.brahmkshatriya.echo.ui.common.ExceptionUtils.toData
 import dev.brahmkshatriya.echo.utils.CoroutineUtils.throttleLatest
 import dev.brahmkshatriya.echo.utils.Serializer.toJson
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -73,7 +75,33 @@ abstract class BaseTask(
 
     abstract suspend fun work(trackId: Long)
 
+    /**
+     * YouTube answers "Failed to resolve streaming URLs" when songs are asked for too fast. Look up
+     * one song at a time (Downloader.paced) and retry temporary failures with growing pauses.
+     */
+    suspend fun <T> resolving(block: suspend () -> T): T {
+        var attempt = 0
+        while (true) {
+            try {
+                return downloader.paced(block)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                if (attempt >= RETRY_DELAYS.size || !e.isTemporary()) throw e
+                delay(RETRY_DELAYS[attempt++])
+            }
+        }
+    }
+
+    private fun Throwable.isTemporary() = generateSequence(this) { it.cause }.any { t ->
+        val m = t.message.orEmpty().lowercase()
+        "resolve streaming" in m || "429" in m || "timeout" in m || "timed out" in m
+                || "unable to resolve host" in m || "failed to connect" in m
+    }
+
     companion object {
+        private val RETRY_DELAYS = longArrayOf(5_000, 15_000, 30_000, 60_000)
+
         fun Context.getTitle(type: TaskType, title: String) = when (type) {
             TaskType.Loading -> getString(R.string.loading_x, title)
             TaskType.Downloading -> getString(R.string.downloading_x, title)

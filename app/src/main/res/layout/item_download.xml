@@ -57,6 +57,17 @@
         </LinearLayout>
 
         <com.google.android.material.button.MaterialButton
+            android:id="@+id/pause"
+            style="?attr/materialIconButtonStyle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:contentDescription="@string/pause_all"
+            android:padding="8dp"
+            app:icon="@drawable/ic_pause"
+            app:iconSize="24dp"
+            app:iconTint="?colorOnSurface" />
+
+        <com.google.android.material.button.MaterialButton
             android:id="@+id/retry"
             style="?attr/materialIconButtonStyle"
             android:layout_width="wrap_content"

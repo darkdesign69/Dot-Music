@@ -91,6 +91,18 @@ Android app, Kotlin, Media3. The owner (darkdesign69) maintains it by uploading 
 - Playlist downloads are exported to Music/Dot Music/<playlist title>/ (PublicStorage subFolder). Songs downloaded
   earlier stay where they are. No multi-select exists; playlists are queued one at a time. Not compiled or run.
 
+- Download errors "Failed to resolve streaming URLs for video ..." (YouTube Music extension, closed apk, so the
+  real cause is unconfirmed; suspected YouTube refusing fast repeated lookups). Mitigation in the app:
+  `Downloader.paced()` lets one stream lookup run at a time, 0.25 s apart (was 1 s, which made bulk playlists slow); `BaseTask.resolving()` wraps every lookup
+  (LoadingTask loadTrack + getServer, DownloadingTask getServer) and retries temporary errors after 5/15/30/60 s;
+  Loading runs one song at a time (`TaskManager.semaphores`). `TaskManager.enqueue` no longer releases the resolved
+  server when the Loading step ends while the song's download steps are queued (it used to force a second lookup,
+  which is where the "Downloading X: Failed to resolve" errors came from). Not compiled or run.
+- Downloads screen: pause/resume per song (new button), "Pause All"/"Resume All" and "Retry Failed" buttons next to
+  "Cancel All". Pause cancels the song's work and keeps its entity; `TaskManager.paused` (in memory only, so after
+  an app kill paused songs start again) is skipped by `awaitCompletion`. `Downloader.restartFailed()` restarts every
+  song with an error. Not compiled or run.
+
 ## CI (.github/workflows), the owner's own pattern from OnlyPlay
 - `apply-patch-and-build.yml`: a `*.zip` pushed to the repo root is unzipped over the repo and removed
   (a zip with "full" in its name first deletes every project file except `.github/`), committed, then
@@ -100,6 +112,10 @@ Android app, Kotlin, Media3. The owner (darkdesign69) maintains it by uploading 
 - `release.yml`: manual run with a tag input, builds and publishes `DotMusic-<tag>.apk` as a GitHub Release.
 
 ## Not verified / next steps
+00. Check on a device: do bulk playlist downloads still hit "Failed to resolve streaming URLs" after the pacing/retry
+   change? Speed: the number of files downloaded at once is EchoDown's "Concurrent Downloads" setting (Extensions >
+   Dot Downloader), default 2 if unset; lower "Download Quality" there makes files smaller/faster. If errors return,
+   raise `paced` back toward 1 s. If yes, the YouTube Music extension itself needs a newer release (latest bundled is `vba0fa73`).
 0. Bundled extensions: confirm on a device that YouTube Music, Spotify, Lrclib and EchoDown show up (Spotify needs the user to log in) after a fresh install,
    and that EchoDown + Local Downloader don't clash.
 1. Fix any compile errors from the first CI run (likely spots: `DownloadExtension.kt`, `Cached.kt`).

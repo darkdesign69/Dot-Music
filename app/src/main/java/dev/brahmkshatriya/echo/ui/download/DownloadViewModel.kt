@@ -96,6 +96,12 @@ class DownloadViewModel(
         downloader.cancelAll()
     }
 
+    fun pause(trackId: Long) = downloader.pause(trackId)
+    fun resume(trackId: Long) = downloader.resume(trackId)
+    fun pauseAll() = downloader.pauseAll()
+    fun resumeAll() = downloader.resumeAll()
+    fun retryFailed() = downloader.restartFailed()
+
     fun deleteDownload(item: EchoMediaItem) {
         when (item) {
             is Track -> downloader.deleteDownload(item.id)

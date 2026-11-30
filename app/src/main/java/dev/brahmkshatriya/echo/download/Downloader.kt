@@ -27,6 +27,7 @@ import dev.brahmkshatriya.echo.utils.Serializer.toJson
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
@@ -120,6 +121,20 @@ class Downloader(
         workManager.enqueueUniqueWork(TAG, ExistingWorkPolicy.APPEND_OR_REPLACE, request)
     }
 
+    private val resolveGate = Mutex()
+    private var lastResolve = 0L
+
+    /** One stream lookup at a time, at least 0.25 s apart, so YouTube doesn't block us for asking too fast. */
+    suspend fun <T> paced(block: suspend () -> T): T = resolveGate.withLock {
+        val wait = lastResolve + 250 - System.currentTimeMillis()
+        if (wait > 0) delay(wait)
+        try {
+            block()
+        } finally {
+            lastResolve = System.currentTimeMillis()
+        }
+    }
+
     private val servers = ConcurrentHashMap<Long, Streamable.Media.Server>()
     private val mutexes = ConcurrentHashMap<Long, Mutex>()
 
@@ -176,6 +191,32 @@ class Downloader(
         }
     }
 
+    fun pause(trackId: Long) = taskManager.pause(listOf(trackId))
+
+    fun resume(trackId: Long) {
+        taskManager.resume(listOf(trackId))
+        ensureWorker()
+    }
+
+    fun pauseAll() {
+        scope.launch {
+            taskManager.pause(downloadFlow.first().filter { !it.isFinal }.map { it.id })
+        }
+    }
+
+    fun resumeAll() {
+        taskManager.resume(null)
+        ensureWorker()
+    }
+
+    /** Restarts every song that failed (e.g. YouTube refused the link) in one tap. */
+    fun restartFailed() {
+        scope.launch {
+            downloadFlow.first().filter { it.exceptionFile != null && it.finalFile == null }
+                .forEach { restart(it.id) }
+        }
+    }
+
     fun cancelAll() {
         taskManager.removeAll()
         scope.launch {
@@ -214,13 +255,16 @@ class Downloader(
     data class Info(
         val download: DownloadEntity,
         val context: ContextEntity?,
-        val workers: List<Pair<TaskType, Progress>>
+        val workers: List<Pair<TaskType, Progress>>,
+        val paused: Boolean = false,
     )
 
-    val flow = downloadInfoFlow.combine(taskManager.progressFlow) { downloads, info ->
+    val flow = combine(
+        downloadInfoFlow, taskManager.progressFlow, taskManager.paused
+    ) { downloads, info, paused ->
         downloads.map { (dl, context) ->
             val workers = info.filter { it.first.trackId == dl.id }.map { (a, b) -> a.type to b }
-            Info(dl, context, workers)
+            Info(dl, context, workers, dl.id in paused)
         }.sortedByDescending { it.workers.size }
     }.stateIn(scope, SharingStarted.Eagerly, listOf())
 

@@ -39,6 +39,8 @@ class DownloadFragment : Fragment(R.layout.fragment_download) {
         DownloadsAdapter(object : DownloadsAdapter.Listener {
             override fun onCancel(trackId: Long) = vm.cancel(trackId)
             override fun onRestart(trackId: Long) = vm.restart(trackId)
+            override fun onPause(trackId: Long) = vm.pause(trackId)
+            override fun onResume(trackId: Long) = vm.resume(trackId)
             override fun onExceptionClicked(data: ExceptionUtils.Data) = requireActivity()
                 .openFragment<ExceptionFragment>(null, ExceptionFragment.getBundle(data))
         })
@@ -80,6 +82,7 @@ class DownloadFragment : Fragment(R.layout.fragment_download) {
         binding.fabCancel.setOnClickListener {
             vm.cancelAll()
         }
+        binding.fabRetry.setOnClickListener { vm.retryFailed() }
         binding.recyclerView.itemAnimator = null
         getTouchHelper(feedListener).attachToRecyclerView(binding.recyclerView)
         configureGridLayout(
@@ -91,7 +94,15 @@ class DownloadFragment : Fragment(R.layout.fragment_download) {
             )
         )
         observe(vm.flow) { infos ->
-            binding.fabCancel.isVisible = infos.any { it.download.finalFile == null }
+            val pending = infos.filter { it.download.finalFile == null }
+            val active = pending.filter { it.download.exception == null }
+            val allPaused = active.isNotEmpty() && active.all { it.paused }
+            binding.fabCancel.isVisible = pending.isNotEmpty()
+            binding.fabRetry.isVisible = pending.any { it.download.exception != null }
+            binding.fabPause.isVisible = active.isNotEmpty()
+            binding.fabPause.text = getString(if (allPaused) R.string.resume_all else R.string.pause_all)
+            binding.fabPause.setIconResource(if (allPaused) R.drawable.ic_play else R.drawable.ic_pause)
+            binding.fabPause.setOnClickListener { if (allPaused) vm.resumeAll() else vm.pauseAll() }
             lineAdapter.loadState = if (infos.isNotEmpty()) LoadState.Loading
             else LoadState.NotLoading(false)
             downloadsAdapter.submitList(infos.toItems(vm.extensions.music.value))
