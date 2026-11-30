@@ -29,6 +29,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import java.text.Normalizer
 
 /**
  * Searches every song name on YouTube Music (or the first enabled music extension that can search),
@@ -48,6 +49,8 @@ class ImportPlaylistViewModel(
         val done: Int = 0,
         val tracks: List<Track> = emptyList(),
         val missing: List<String> = emptyList(),
+        /** Lines that added no song of their own: repeats, unreadable, or same result as another. */
+        val skipped: List<String> = emptyList(),
     )
 
     data class Saved(val extensionId: String, val playlist: Playlist, val added: Int)
@@ -69,6 +72,11 @@ class ImportPlaylistViewModel(
         if (state.value.running) return
         val names = parse(rawList)
         if (names.isEmpty()) return
+        val seen = mutableSetOf<String>()
+        val unread = rawList.lines().filter { it.isNotBlank() }.filter {
+            val one = parse(it).firstOrNull()
+            one == null || !seen.add(one.lowercase())
+        }.map { "$it (repeated or unreadable line)" }
         state.value = State(running = true, total = names.size)
         viewModelScope.launch(Dispatchers.IO) {
             runCatching {
@@ -81,6 +89,8 @@ class ImportPlaylistViewModel(
 
                 val tracks = LinkedHashMap<String, Track>()
                 val missing = mutableListOf<String>()
+                val matched = mutableMapOf<String, String>()
+                val same = mutableListOf<String>()
                 var done = 0
                 val permits = Semaphore(4)
                 names.chunked(20).forEach { chunk ->
@@ -90,12 +100,18 @@ class ImportPlaylistViewModel(
                         }.awaitAll()
                     }
                     results.forEach { (name, track) ->
-                        if (track == null) missing.add(name) else tracks[track.id] = track
+                        if (track == null) missing.add(name) else {
+                            val first = matched.getOrPut(track.id) { name }
+                            if (first != name) same.add("$name (same song as $first)")
+                            tracks[track.id] = track
+                        }
                     }
                     done += chunk.size
                     state.value = state.value.copy(done = done, tracks = tracks.values.toList())
                 }
-                state.value = state.value.copy(running = false, finished = true, missing = missing)
+                state.value = state.value.copy(
+                    running = false, finished = true, missing = missing, skipped = unread + same
+                )
             }.onFailure {
                 app.throwFlow.emit(it)
                 state.value = state.value.copy(running = false)
@@ -219,25 +235,47 @@ class ImportPlaylistViewModel(
         }
     }
 
+    // "Title - Artist" (either order): the result must be by that artist, otherwise the name is
+    // reported as not found instead of adding someone else's song. Without " - " the top result wins.
     private suspend fun search(
         source: Extension<*>, name: String,
     ): Track? {
+        val parts = name.split(" - ").map { words(it) }
         repeat(2) {
-            val track = runCatching {
-                val feed = source.client<SearchFeedClient, Feed<Shelf>> { loadSearchFeed(name) }
-                val data = feed.run { getPagedData(feed.tabs.firstOrNull()) }
-                data.pagedData.loadPage(null).data.firstNotNullOfOrNull { it.firstTrack() }
+            val tracks = runCatching {
+                val feed = source.client<SearchFeedClient, Feed<Shelf>> {
+                    loadSearchFeed(name.replace(" - ", " "))
+                }
+                val tab = feed.tabs.find { it.title.contains("song", true) }
+                    ?: feed.tabs.firstOrNull()
+                feed.getPagedData(tab).pagedData.loadPage(null).data.flatMap { it.tracks() }
             }.getOrNull()
-            if (track != null) return track
+            if (!tracks.isNullOrEmpty()) {
+                if (parts.size < 2) return tracks.first()
+                return tracks.mapNotNull { track ->
+                    val artists = track.artists.flatMap { words(it.name) }.toSet()
+                    val artistPart = parts.indices.maxBy { i -> parts[i].count { it in artists } }
+                    if (parts[artistPart].none { it in artists }) return@mapNotNull null
+                    val title = words(track.title)
+                    val wanted = parts.filterIndexed { i, _ -> i != artistPart }.flatten()
+                    track to wanted.count { it in title }
+                }.maxByOrNull { it.second }?.first // ties keep the search order
+            }
         }
         return null
     }
 
-    private fun Shelf.firstTrack(): Track? = when (this) {
-        is Shelf.Item -> media as? Track
-        is Shelf.Lists.Tracks -> list.firstOrNull()
-        is Shelf.Lists.Items -> list.firstNotNullOfOrNull { it as? Track }
-        else -> null
+    private fun words(text: String) = Normalizer.normalize(text.lowercase(), Normalizer.Form.NFD)
+        .replace(Regex("[\\u0300-\\u036f]"), "")
+        .split(Regex("[^\\p{L}\\p{M}\\p{N}]+"))
+        .filter { it.length > 1 && it != "the" }
+        .toSet()
+
+    private fun Shelf.tracks(): List<Track> = when (this) {
+        is Shelf.Item -> listOfNotNull(media as? Track)
+        is Shelf.Lists.Tracks -> list
+        is Shelf.Lists.Items -> list.filterIsInstance<Track>()
+        else -> emptyList()
     }
 
     companion object {

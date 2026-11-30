@@ -68,13 +68,6 @@
                 android:layout_height="wrap_content"
                 android:minHeight="64dp"
                 android:text="@string/create" />
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/playlistImportButton"
-                style="@style/Widget.Material3.Button.TextButton"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="@string/import_from_list" />
         </LinearLayout>
     </androidx.core.widget.NestedScrollView>
 

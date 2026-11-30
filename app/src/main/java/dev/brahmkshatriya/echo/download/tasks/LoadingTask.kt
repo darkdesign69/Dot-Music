@@ -53,7 +53,9 @@ class LoadingTask(
             sources.map { server.sources.indexOf(it) }
         }
         if (indexes.isEmpty()) throw Exception("No files to download")
-        download = download.copy(indexesData = indexes.toJson())
+        // A retry downloads the files again, so forget the earlier attempt's list. Keeping it
+        // made the merge receive the same song twice.
+        download = download.copy(indexesData = indexes.toJson(), toMergeFilesData = null)
         dao.insertDownloadEntity(download)
 
         progressFlow.value = Progress(totalSize, 3)

@@ -21,6 +21,7 @@ import dev.brahmkshatriya.echo.R
 import dev.brahmkshatriya.echo.extensions.builtin.unified.UnifiedExtension.Companion.UNIFIED_ID
 import dev.brahmkshatriya.echo.ui.common.FragmentUtils.openFragment
 import dev.brahmkshatriya.echo.ui.media.MediaFragment
+import dev.brahmkshatriya.echo.utils.ContextUtils.copyToClipboard
 import dev.brahmkshatriya.echo.utils.ContextUtils.observe
 import kotlinx.coroutines.launch
 import org.koin.androidx.viewmodel.ext.android.activityViewModel
@@ -83,11 +84,12 @@ class ImportPlaylistBottomSheet : BottomSheetDialogFragment() {
         val existingButton = button(R.string.import_add_existing)
         val openButton = button(R.string.import_open)
         val resetButton = button(R.string.import_start_over)
+        val copyButton = button(R.string.import_copy_missing)
 
         fun gap() = View(ctx).apply { layoutParams = LinearLayout.LayoutParams(1, dp(12)) }
         listOf(
             heading, gap(), nameLayout, gap(), listLayout, gap(), startButton,
-            progress, gap(), status, gap(), createButton, existingButton, openButton, resetButton
+            progress, gap(), status, gap(), createButton, existingButton, openButton, copyButton, resetButton
         // No params here: passing them would replace the gaps' 12dp height and a plain View
         // with WRAP_CONTENT fills the whole sheet, pushing everything below it off screen.
         ).forEach { root.addView(it) }
@@ -130,6 +132,10 @@ class ImportPlaylistBottomSheet : BottomSheetDialogFragment() {
             dismiss()
         }
         resetButton.setOnClickListener { viewModel.reset() }
+        copyButton.setOnClickListener {
+            val names = viewModel.state.value.missing.joinToString("\n")
+            requireContext().copyToClipboard(getString(R.string.import_not_found), names)
+        }
 
         observe(viewModel.state) { s ->
             val inputs = !s.running && !s.finished
@@ -143,6 +149,7 @@ class ImportPlaylistBottomSheet : BottomSheetDialogFragment() {
             openButton.isVisible = s.saved != null
             resetButton.isVisible = s.finished && !s.saving
             status.isVisible = !inputs
+            copyButton.isVisible = s.finished && s.missing.isNotEmpty()
             if (s.total > 0) {
                 progress.setProgressCompat(s.done * 100 / s.total, true)
             }
@@ -153,7 +160,7 @@ class ImportPlaylistBottomSheet : BottomSheetDialogFragment() {
                     if (s.saved.extensionId == UNIFIED_ID) R.string.import_saved_phone
                     else R.string.import_saved_account,
                     s.saved.added, s.saved.playlist.title
-                )
+                ) + report(s)
                 s.finished -> finishedText(s)
                 else -> ""
             }
@@ -165,16 +172,21 @@ class ImportPlaylistBottomSheet : BottomSheetDialogFragment() {
     override fun onDestroyView() {
         super.onDestroyView()
         // Unsaved results stay, so closing the sheet by accident loses nothing.
-        if (viewModel.state.value.saved != null) viewModel.reset()
+        val s = viewModel.state.value
+        // Keep the results while there are not-found names left to copy.
+        if (s.saved != null && s.missing.isEmpty()) viewModel.reset()
     }
 
     private fun countOf(text: String) = ImportPlaylistViewModel.parse(text).size
 
-    private fun finishedText(s: ImportPlaylistViewModel.State): String {
-        val head = getString(R.string.import_found, s.tracks.size, s.missing.size)
-        if (s.missing.isEmpty()) return head
-        val shown = s.missing.take(15).joinToString("\n")
-        val more = if (s.missing.size > 15) "\n…" else ""
-        return "$head\n\n$shown$more"
+    private fun finishedText(s: ImportPlaylistViewModel.State) =
+        getString(R.string.import_found, s.tracks.size, s.missing.size) + report(s)
+
+    // Every name, no cut-off: the sheet scrolls.
+    private fun report(s: ImportPlaylistViewModel.State) = buildString {
+        if (s.missing.isNotEmpty()) append("\n\n${getString(R.string.import_not_found)}\n")
+            .append(s.missing.joinToString("\n"))
+        if (s.skipped.isNotEmpty()) append("\n\n${getString(R.string.import_skipped)}\n")
+            .append(s.skipped.joinToString("\n"))
     }
 }

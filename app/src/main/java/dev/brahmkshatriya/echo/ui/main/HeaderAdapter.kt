@@ -18,6 +18,7 @@ import dev.brahmkshatriya.echo.extensions.db.models.UserEntity.Companion.toEntit
 import dev.brahmkshatriya.echo.ui.common.GridAdapter
 import dev.brahmkshatriya.echo.ui.extensions.list.ExtensionsListBottomSheet
 import dev.brahmkshatriya.echo.ui.extensions.login.LoginUserListViewModel
+import dev.brahmkshatriya.echo.ui.playlist.importlist.ImportPlaylistBottomSheet
 import dev.brahmkshatriya.echo.ui.settings.SettingsBottomSheet
 import dev.brahmkshatriya.echo.utils.ContextUtils.observe
 import dev.brahmkshatriya.echo.utils.image.ImageUtils.loadAsCircle
@@ -40,6 +41,10 @@ class HeaderAdapter(
         binding.extensionsCont.setOnClickListener {
             ExtensionsListBottomSheet.newInstance(ExtensionType.MUSIC)
                 .show(parentFragmentManager, null)
+        }
+
+        binding.importCont.setOnClickListener {
+            ImportPlaylistBottomSheet().show(parentFragmentManager, null)
         }
 
         binding.accountsCont.setOnClickListener {

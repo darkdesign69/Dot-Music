@@ -76,6 +76,18 @@ Android app, Kotlin, Media3. The owner (darkdesign69) maintains it by uploading 
   listEditablePlaylists + Library feed playlists + local ones and shows the error instead of hiding it. Root cause of
   the empty account list is unconfirmed (extension is a closed apk). Not compiled or run.
 
+- Import matching: for "Title - Artist" lines the track's artist must match, else the line is listed as not found
+  (was: first search result). Not compiled or run. Open: "Merging ... Dot Downloader: /data/user/0/..." error on
+  some songs, cause unknown until the full error text is seen.
+
+- Fixed: toMergeFilesData was never cleared, so retried downloads appended to the old file list (LoadingTask).
+- Merge/tag failures (EchoDown errors, root cause unconfirmed): MergingTask keeps the single downloaded file,
+  TaggingTask saves it untagged. Import report lists every not-found and skipped line, with a copy button.
+  Not compiled or run.
+
+- Import entry moved: "+" button in the main header (Home, Search, Library), left of the account icon; the link in
+  the Create Playlist sheet is removed. This replaces the Library > Create route described above. Not compiled or run.
+
 ## CI (.github/workflows), the owner's own pattern from OnlyPlay
 - `apply-patch-and-build.yml`: a `*.zip` pushed to the repo root is unzipped over the repo and removed
   (a zip with "full" in its name first deletes every project file except `.github/`), committed, then

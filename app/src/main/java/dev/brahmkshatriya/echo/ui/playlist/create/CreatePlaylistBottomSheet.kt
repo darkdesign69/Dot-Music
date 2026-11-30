@@ -8,7 +8,6 @@ import androidx.core.view.isVisible
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment
 import dev.brahmkshatriya.echo.R
 import dev.brahmkshatriya.echo.databinding.DialogPlaylistCreateBinding
-import dev.brahmkshatriya.echo.ui.playlist.importlist.ImportPlaylistBottomSheet
 import dev.brahmkshatriya.echo.utils.ContextUtils.observe
 import dev.brahmkshatriya.echo.utils.Serializer.putSerialized
 import dev.brahmkshatriya.echo.utils.ui.AutoClearedValue.Companion.autoCleared
@@ -39,10 +38,6 @@ class CreatePlaylistBottomSheet : BottomSheetDialogFragment() {
 
         binding.playlistCreateButton.setOnClickListener { createPlaylist() }
         binding.topAppBar.setNavigationOnClickListener { dismiss() }
-        binding.playlistImportButton.setOnClickListener {
-            ImportPlaylistBottomSheet().show(parentFragmentManager, null)
-            dismiss()
-        }
 
         observe(viewModel.createPlaylistStateFlow) {
             when (it) {

@@ -5,6 +5,7 @@ import android.media.MediaScannerConnection
 import dev.brahmkshatriya.echo.download.Downloader
 import dev.brahmkshatriya.echo.download.PublicStorage
 import dev.brahmkshatriya.echo.download.db.models.TaskType
+import kotlinx.coroutines.CancellationException
 import java.io.File
 
 class TaggingTask(
@@ -18,8 +19,14 @@ class TaggingTask(
     override suspend fun work(trackId: Long) {
         val downloadContext = getDownloadContext()
         val download = getDownload()
-        val file = withDownloadExtension {
-            tag(progressFlow, downloadContext, File(download.toTagFile!!))
+        val untagged = File(download.toTagFile!!)
+        val file = runCatching {
+            withDownloadExtension { tag(progressFlow, downloadContext, untagged) }
+        }.getOrElse {
+            if (it is CancellationException || untagged.length() == 0L) throw it
+            // Better a song without cover art or lyrics tags than no song.
+            PublicStorage.toast(app, "Saved without tags: ${untagged.name}")
+            untagged
         }
         // Copy the finished song into public Music/Dot Music (visible to the Files app and other
         // players, survives uninstall). On failure keep the old file and say why on screen.

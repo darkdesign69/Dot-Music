@@ -44,6 +44,24 @@
         tools:targetApi="26" />
 
     <com.google.android.material.card.MaterialCardView
+        android:id="@+id/importCont"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_margin="4dp"
+        app:cardBackgroundColor="?navBackground"
+        app:cardCornerRadius="24dp"
+        app:contentPadding="4dp">
+
+        <ImageView
+            android:layout_width="32dp"
+            android:layout_height="32dp"
+            android:contentDescription="@string/import_from_list"
+            android:scaleType="center"
+            android:src="@drawable/ic_add_20dp"
+            app:tint="?attr/colorControlNormal" />
+    </com.google.android.material.card.MaterialCardView>
+
+    <com.google.android.material.card.MaterialCardView
         android:id="@+id/accountsCont"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"

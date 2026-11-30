@@ -384,6 +384,9 @@
     <string name="import_open" translatable="false">Open playlist</string>
     <string name="import_playlists_error" translatable="false">Could not load account playlists: %1$s</string>
     <string name="import_start_over" translatable="false">Start over</string>
+    <string name="import_not_found" translatable="false">Not found:</string>
+    <string name="import_skipped" translatable="false">Skipped:</string>
+    <string name="import_copy_missing" translatable="false">Copy not-found names</string>
     <string name="download_all_songs" translatable="false">Download all songs</string>
     <string name="add_song">Add Song</string>
     <string name="creating_x">Creating %1$s</string>
